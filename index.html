@@ -21132,6 +21132,14 @@ input[type=number],input[type=text],input[type=password],textarea,select,.date-i
 .alert-item .alert-icon{color:var(--accent-t)}.alert-item.warn .alert-icon{color:var(--diesel)}
 .alert-item.danger .alert-icon{color:var(--red)}.alert-item.ok .alert-icon{color:var(--green)}
 
+/* headings: bold white. A coloured dot or icon beside one keeps its colour; menu group names stay grey */
+.logo span,.sidebar-logo span,.dash-greeting span,.sec,.card-head,.tblock-title,.bal-title,.chart-title,.dash-card-title,.kpi[class] .kpi-label,
+.pl-title,.pl-title #pl_period,.pl-card .pl-lbl,.pl-band-t,.wk-title,.wk-sec,.rv-h,.cust-box-t,.sb-t,.sc-title,.ai-title,.ai-card-t,.ai-empty-l,
+.stock-tbl th,.data-tbl th,.wk-tbl th,.ai-tbl th,.fuel-tank-name,.ts-name,
+:is(div,span,b)[style*="Syne"][style*="letter-spacing"]:is([style*=";color:var(--muted)"],[style*=";color:var(--petrol)"],[style*=";color:var(--blue)"]),
+div[style*="Syne"][style*="font-weight:800;font-size:13px;color:var(--"],#login-overlay [style*="letter-spacing:5px"] span{color:var(--text)!important;font-weight:800!important}
+.fuel-tank-name[style*="petrol"]::first-letter{color:var(--petrol)}.fuel-tank-name[style*="diesel"]::first-letter{color:var(--diesel)}
+
 /* menu */
 #sidebar{background:var(--s1);border-right-color:var(--border)}
 .sidebar-header{border-bottom:0;padding:18px 20px 6px}

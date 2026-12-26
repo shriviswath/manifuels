@@ -93,6 +93,8 @@ changed.
   the menu stays open at the side.
 - **Line icons everywhere** in place of emoji, coloured like the text beside
   them. They come from an icon font, so the text in the page is unchanged.
+- **Headings are bold white** on every page; a coloured dot or icon beside a
+  heading keeps its colour. Menu group names stay grey.
 - **Plainer lettering** (Inter) in place of the wide capitals and typewriter
   figures. Both fonts are served from `vendor/` and work offline; Google Fonts
   is no longer loaded.
