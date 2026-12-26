@@ -9,6 +9,7 @@
 // parked in the outbox labelled "offline" while the app reported it was online
 // and the sync dot stayed green.
 const CACHE = 'manifuels-v12';   // v12: Mani Fuels logo icons; v11: installable icons, shift clock V2; v10: notifications; v9: secure sign-in
+const SHELL_WAIT_MS = 3000;       // how long a weak signal may hold up opening the app
 const PRECACHE = [
   './',
   './index.html',
@@ -115,14 +116,23 @@ self.addEventListener('fetch', e => {
   // The app shell: network-first so a deploy is picked up immediately,
   // cache as the offline fallback.
   if (e.request.mode === 'navigate' || url.endsWith('index.html') || url.endsWith('/')) {
+    //
+    // MF_SPEED_V1: "network-first" used to mean waiting for as long as a weak
+    // signal took — a blank screen with a good copy sitting on the phone. After
+    // 3 seconds the saved copy opens, and the download carries on so the next
+    // open is up to date. On a normal connection nothing changes.
+    const saved = () => caches.match('./index.html');
+    const net = fetch(e.request).then(resp => {
+      if (resp && resp.status === 200) {
+        const clone = resp.clone();
+        e.waitUntil(caches.open(CACHE).then(c => c.put('./index.html', clone)));
+      }
+      return resp;
+    });
+    e.waitUntil(net.catch(() => {}));
+    const slow = new Promise(res => setTimeout(res, SHELL_WAIT_MS)).then(saved).then(c => c || net);
     e.respondWith(
-      fetch(e.request).then(resp => {
-        if (resp && resp.status === 200) {
-          const clone = resp.clone();
-          caches.open(CACHE).then(c => c.put('./index.html', clone));
-        }
-        return resp;
-      }).catch(() => caches.match('./index.html').then(cached => cached ||
+      Promise.race([net, slow]).catch(() => saved().then(cached => cached ||
         new Response('<h2 style="font-family:monospace;color:#00d4a0;background:#121212;padding:40px;margin:0;min-height:100vh">ManiFuels — offline, and no copy is cached yet. Open the app once with a connection.</h2>',
           { headers: { 'Content-Type': 'text/html' } })))
     );

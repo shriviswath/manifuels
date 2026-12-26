@@ -373,6 +373,111 @@ var MF_STATION='manifuels';
 var SUPABASE_URL='https://hiapuixdmhibimbinlri.supabase.co';
 var SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhpYXB1aXhkbWhpYmltYmlubHJpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQwNzk1NDIsImV4cCI6MjA4OTY1NTU0Mn0.4F7tWfrq2J4A426AesIHAEvVqthNja7mUhpTikWSuFc';
 
+// ── MF_UPKEEP_V1 ─────────────────────────────────────────────────────────
+// Every table read passes here. A name saved by another phone must never be
+// able to act as page markup on this one, whichever page draws it.
+async function _mfFetch(url,opt){
+  var m=String((opt&&opt.method)||'GET').toUpperCase(), u=String(url&&url.url||url);
+  if(m!=='GET'&&u.indexOf('/rest/v1/')>=0)return _mfWrite(u,url,opt);
+  var r=await fetch(url,opt);
+  if(m!=='GET'||u.indexOf('/rest/v1/')<0||!r.ok||r.status===204)return r;
+  var t=await r.text();
+  try{ t=JSON.stringify(JSON.parse(t,function(k,v){ return typeof v==='string'?v.replace(/[<>]/g,''):v; })); }catch(e){}
+  var h=new Headers(r.headers); h.delete('content-length'); h.delete('content-encoding');
+  return new Response(t,{status:r.status,statusText:r.statusText,headers:h});
+}
+// Every write passes here. Writes to one table leave in the order they were
+// made. One that hangs is given up after 30 s, so it does not hold up the rest:
+// the caller parks it in the outbox.
+var _mfTail={}, _mfInflight=0;
+function _mfWrite(u,url,opt){
+  var table=u.split('/rest/v1/')[1].split('?')[0];
+  if(table.indexOf('rpc/')===0||table==='activity_log')return fetch(url,opt);
+  _mfInflight++;
+  var p=(_mfTail[table]||Promise.resolve()).then(async function(){
+    var at=Date.now(), ctl=new AbortController(), tm=setTimeout(function(){ ctl.abort(); },30000);
+    try{
+      var r=await fetch(url,Object.assign({},opt,{signal:ctl.signal}));
+      if(r.ok&&/[?&]on_conflict=/.test(u))_mfDropParked(table,opt.body,at);
+      return r;
+    }finally{ clearTimeout(tm); _mfInflight--; }
+  });
+  _mfTail[table]=p.catch(function(){});
+  return p;
+}
+// A newer copy of a row is on the server: an older one still waiting in the
+// outbox would overwrite it later. That put an undone stock figure back.
+function _mfDropParked(table,body,before){
+  try{
+    var q=_outboxRead(); if(!q.some(function(j){ return j.table===table; }))return;
+    var rows=JSON.parse(body), done={};
+    (Array.isArray(rows)?rows:[rows]).forEach(function(r){
+      var k=_outboxRowKey({op:'upsert',table:table,rows:[r]}); if(k)done[k]=1; });
+    var out=[], hit=false;
+    q.forEach(function(j){
+      if(j.table!==table||j.op!=='upsert'||!Array.isArray(j.rows)||Date.parse(j.ts)>before){ out.push(j); return; }
+      var left=j.rows.filter(function(r){ return !done[_outboxRowKey({op:'upsert',table:table,rows:[r]})]; });
+      if(left.length===j.rows.length){ out.push(j); return; }
+      hit=true; if(left.length)out.push(Object.assign({},j,{rows:left}));
+    });
+    if(hit)_outboxWrite(out);
+  }catch(e){ console.warn('Outbox tidy:',e&&e.message); }
+}
+// Sign-out clears the business records — but only once the server is known to
+// have all of them. _mfPullBad: some table could not be read, or the server
+// lacks a column, so part of the data may exist only on this phone.
+// mf_clean_sig is a fingerprint of the records at the last full clean sync. Any
+// later change on this phone, however it was made, no longer matches it.
+var _mfPullBad=false, _mfBootClean=false, _mfBootAt=Date.now();
+var MF_BIZ_KEYS=['fuelRecords','fuelStock','fuelLedger','fuelLedgerPayments','oilReg','fuelLoads','dipReadings','packReg',
+  'staffList','staffAttendance','staffPayments','ownerDrawings','mfNotes','custProfiles'];
+function _mfDataSig(){
+  return MF_BIZ_KEYS.map(function(k){
+    var s=localStorage.getItem(k)||'', h=5381;
+    for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;
+    return s.length.toString(36)+'.'+(h>>>0).toString(36);
+  }).join('|');
+}
+// Nothing waiting to be sent and nothing on its way.
+function _mfIdle(){ return !_mfInflight&&!_outboxDepth()&&!Object.keys(_stockPushTimers).length&&!_settingsUnsent(); }
+// Anything entered since the app opened (used when the server refuses this person).
+function _mfNewSinceBoot(){
+  return MF_BIZ_KEYS.some(function(k){
+    var a; try{ a=JSON.parse(localStorage.getItem(k)||'[]'); }catch(e){ return true; }
+    return (Array.isArray(a)?a:Object.values(a||{})).some(function(r){
+      return r&&['savedAt','updatedAt','createdAt'].some(function(f){ return Date.parse(r[f])>_mfBootAt; }); });
+  });
+}
+var MF_NEED_COLS={stock_items:['adjustments'],oil_invoices:['payments'],fuel_loads:['payments','receipt'],
+  staff:['left_date','meta'],staff_payments:['for_month','mode','ref'],customer_profiles:['billing']};
+function _mfNeed(table,row){
+  if(row&&(MF_NEED_COLS[table]||[]).some(function(c){ return !(c in row); }))_mfPullBad=true;
+}
+function _mfSyncedOk(){ var g=localStorage.getItem('mf_clean_sig'); return !!g&&_mfIdle()&&g===_mfDataSig(); }
+async function _mfFinalSync(){
+  if(!_supa||!_currentUser||navigator.onLine===false)return false;
+  var stop=Date.now()+25000, wait=function(ms){ return new Promise(function(r){ setTimeout(r,ms); }); };
+  await wait(900);                                   // a stock edit waits 0.8 s before it is sent
+  while((_syncInProgress||_syncLoading)&&Date.now()<stop)await wait(200);
+  if(_syncInProgress||_syncLoading)return false;
+  _syncInProgress=true;
+  try{
+    await Promise.race([_writesDone(),wait(15000)]);
+    if(_settingsUnsent())await sbSaveSettings();
+    var ok=await Promise.race([loadAllFromSupabase(true),wait(Math.max(0,stop-Date.now())).then(function(){ return false; })]);
+    return ok===true&&_mfIdle();
+  }catch(e){ return false; }
+  finally{ _syncInProgress=false; }
+}
+function _mfClearDevice(note){
+  MF_BIZ_KEYS.concat('activityLogLocal')
+    .forEach(function(k){ localStorage.setItem(k,'[]'); });   // '[]', not removed: a missing fuelStock loads the sample list
+  localStorage.setItem('custProfiles','{}');
+  ['mf_led_sig','mf_stk_sig','mf_profile','mf_clean_sig'].forEach(function(k){ localStorage.removeItem(k); });
+  try{ sessionStorage.setItem('mf_login_note',note||''); }catch(e){}
+  location.reload();                                 // drops the copy in memory and on the hidden pages
+}
+
 // SHA-256 password hashing (matches the hash format in users table)
 async function sha256(s){
   const buf=new TextEncoder().encode(s);
@@ -396,15 +501,24 @@ function showApp(){
   document.querySelectorAll('.owner-only').forEach(function(e){e.classList.toggle('show',_isOwner);});
   if(typeof updateHeaderContext==='function')updateHeaderContext('dashboard');
   if(SUPABASE_URL.startsWith('https://')&&typeof supabase!=='undefined'){
-    if(!_supa)_supa=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+    if(!_supa)_supa=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{global:{fetch:_mfFetch}});
   }
+  // MF_SPEED_V1: draw from this phone's data at once; the sync redraws it.
   setTimeout(function(){
-    if(typeof loadAllFromSupabase==='function') loadAllFromSupabase().then(function(){ if(typeof initMultiDeviceSync==='function') initMultiDeviceSync(); if(typeof renderDashboard==='function'&&document.getElementById('page-dashboard')&&document.getElementById('page-dashboard').classList.contains('active')) renderDashboard(); });
+    var draw=function(){
+      try{
+        var pd=document.getElementById('page-dashboard');
+        if(typeof renderDashboard==='function'&&pd&&pd.classList.contains('active'))renderDashboard();
+        if(typeof renderGlobalAlertBell==='function')renderGlobalAlertBell();
+      }catch(e){ console.warn('First draw:',e); }   // never let a drawing fault stop the sync
+    };
+    draw();
     setTimeout(function(){
-      if(typeof renderDashboard==='function')renderDashboard();
-      if(typeof renderGlobalAlertBell==='function')renderGlobalAlertBell();
-    },1200);
-  },800);
+      // Listen before reading, so a change made during the first read is not missed.
+      if(typeof initMultiDeviceSync==='function') initMultiDeviceSync();
+      if(typeof loadAllFromSupabase==='function') loadAllFromSupabase().then(function(){ if(typeof initMultiDeviceSync==='function') initMultiDeviceSync(); draw(); });
+    },50);
+  },0);
 }
 
 // ── MF_AUTH_V1 · MF_AUTH_V2 — sign-in with Supabase Auth ───────────────────────────────
@@ -424,7 +538,7 @@ var MF_SETUP_MSG='Server not set up for the new sign-in yet — the owner must r
 function _mfEmail(u){ return String(u||'').trim().toLowerCase()+'@'+MF_AUTH_DOMAIN; }
 function _mfClient(){
   if(!_supa&&SUPABASE_URL.startsWith('https://')&&typeof supabase!=='undefined')
-    _supa=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+    _supa=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{global:{fetch:_mfFetch}});
   return _supa;
 }
 function _mfNetErr(e){
@@ -504,6 +618,10 @@ async function mfAuthBoot(){
       if(ev==='SIGNED_OUT'&&_currentUser&&!_mfSigningOut){
         _currentUser=null;_isOwner=false;showLoginScreen();
         _mfLoginMsg('You have been signed out — please sign in again.');
+        setTimeout(function(){   // MF_UPKEEP_V1: a write still in flight gets time to land in the outbox,
+          // and anything the server does not have keeps the records here
+          if(!_currentUser&&_mfSyncedOk())_mfClearDevice('You have been signed out — please sign in again.');
+        },6000);
       }
     });
   }catch(e){}
@@ -513,7 +631,12 @@ async function mfAuthBoot(){
     // sync picks up once the token refreshes.
     var uid=_mfStoredUid(), cp=uid&&_mfCachedProfile(uid);
     if(cp&&!cp.must_change&&(typeof navigator!=='undefined'&&navigator.onLine===false)){ _mfSetUser(cp); showApp(); return; }
-    showLoginScreen(); return;
+    // MF_UPKEEP_V1: the server ended this phone's session while the app was closed
+    if(!uid&&localStorage.getItem('mf_profile')&&navigator.onLine!==false&&_mfSyncedOk()){
+      _mfClearDevice('You have been signed out — please sign in again.'); return; }
+    showLoginScreen();
+    try{ var note=sessionStorage.getItem('mf_login_note'); sessionStorage.removeItem('mf_login_note'); if(note)_mfLoginMsg(note,true); }catch(e){}
+    return;
   }
   // Known account on this phone: open now, confirm with the server in the background.
   var cp0=_mfCachedProfile(s.user&&s.user.id);
@@ -521,7 +644,7 @@ async function mfAuthBoot(){
     _mfSetUser(cp0); showApp();
     _mfLoadProfile(s).then(function(p){
       if(!p||!_currentUser)return;
-      if(p.none){ signOut(); _mfLoginMsg('This account is no longer a member of the station.'); return; }
+      if(p.none){ signOut({removed:true}); _mfLoginMsg('This account is no longer a member of the station.'); return; }
       if(p.must_change||p.role!==cp0.role)location.reload();   // role changed by the owner
     });
     return;
@@ -577,18 +700,31 @@ async function doLogin(){
   if(b){b.textContent='SIGNING IN...';b.disabled=true;}
   try{ await signIn(un,pw); }finally{ if(b){b.textContent='SIGN IN';b.disabled=false;} }
 }
-function signOut(){
+function signOut(opt){
+  var removed=!!(opt&&opt.removed);
+  if(window._mfLeaving)return; window._mfLeaving=true;
   if(typeof logActivity==='function'&&_currentUser)logActivity('logout','user',_currentUser.username,'Signed out');
   // This phone stops getting this person's notifications (MF_PUSH_V1), then the
   // session ends. A sign-in started meanwhile waits for this to finish first.
   window._mfSignOutP=(async function(){
+    // MF_UPKEEP_V1: send what is left and check the server has everything
+    // before the records leave this phone. A removed person can no longer
+    // sync: clear only if the server had everything when the app opened and
+    // nothing has been entered since.
+    var clear=removed?(_mfBootClean&&!_mfNewSinceBoot()):await _mfFinalSync();
+    _currentUser=null;_isOwner=false;
     try{ if(typeof mfPushSignOut==='function')await Promise.race([mfPushSignOut(),new Promise(function(r){setTimeout(r,2500);})]); }catch(e){}
     await _mfSignOutQuiet();
+    window._mfLeaving=false;
+    try{ localStorage.removeItem('mf_profile'); sessionStorage.removeItem('mf_user'); }catch(e){}
+    if(clear){
+      if(removed)localStorage.removeItem('mf_outbox');   // only refused re-uploads can be in it
+      _mfClearDevice(removed?'This account is no longer a member of the station.':'Signed out. The business records were removed from this device.');
+    } else if(!removed)_mfLoginMsg('Signed out. Some records may not have reached the server, so they are kept on this device. Sign in again with internet to send them.');
   })();
-  try{ localStorage.removeItem('mf_profile'); sessionStorage.removeItem('mf_user'); }catch(e){}
-  _currentUser=null;_isOwner=false;
   var d=document.getElementById('user-dropdown'); if(d)d.remove();
   showLoginScreen();
+  if(!removed)_mfLoginMsg('Signing out — sending what is left…',true);
 }
 // Kept for callers of the old API. Sessions now live with Supabase Auth; the
 // old sessionStorage session (which held the role, editable in devtools) is ignored.
@@ -762,6 +898,7 @@ async function mfMemberRemove(u){
 document.addEventListener('DOMContentLoaded',function(){
   if(typeof _outboxBadge==='function')_outboxBadge();
   showLoginScreen();
+  _mfBootClean=_mfSyncedOk();
   mfAuthBoot();
 });
 initAuth();
@@ -4497,7 +4634,7 @@ function showPage(p){
     if(rf && !rf.value && typeof setReportRange==='function') setReportRange('month');
   }
   if(p==='oilreg'){renderOilReg();if(typeof renderPackReg==='function')renderPackReg();}
-  if(p==='fuelload'){if(typeof flShowTab==='function')flShowTab('new');}
+  if(p==='fuelload'){if(typeof flShowTab==='function')flShowTab('new');if(typeof renderFuelLoads==='function')renderFuelLoads();}   // MF_SPEED_V1: no longer drawn while hidden
   if(p==='dip'&&typeof renderDip==='function')renderDip();
   if(p==='order'&&typeof renderAdvisor==='function')renderAdvisor();
   if(p==='activity'&&typeof renderActivityLog==='function')renderActivityLog();
@@ -6456,8 +6593,8 @@ function renderStockSales(){
       :is20ml?'<span style="font-size:9px;background:rgba(0,212,160,.12);color:var(--petrol);padding:1px 5px;border-radius:3px;margin-left:4px">\u21bb 20ML</span>':'';
     const autoTitle=(is40ml||is2T||is20ml)?'title="Auto-deducted from shift readings"':'';
     const tr=document.createElement('tr');
-    tr.innerHTML='<td>'+item.name+autoTag+'<br><span style="font-size:10px;color:var(--muted)">'+item.cat+'</span></td>'
-      +'<td><span class="spill '+sc+'">'+item.qty+' '+item.unit+'</span></td>'
+    tr.innerHTML='<td>'+_esc(item.name)+autoTag+'<br><span style="font-size:10px;color:var(--muted)">'+_esc(item.cat)+'</span></td>'
+      +'<td><span class="spill '+sc+'">'+item.qty+' '+_esc(item.unit)+'</span></td>'
       +'<td><input type="number" class="ss-qty" data-id="'+item.id+'" data-rate="'+item.rate+'"'
       +' min="0" max="'+item.qty+'" step="1" placeholder="0" value="'+(shiftSales[item.id]||'')+'"'
       +' oninput="calc()" '+autoTitle+' style="width:62px;padding:3px 6px'+(is40ml||is2T||is20ml?';opacity:.55':'')+'"></td>'
@@ -6559,7 +6696,7 @@ function _pushStockItem(item){
   clearTimeout(_stockPushTimers[k]);
   _stockPushTimers[k]=setTimeout(function(){
     delete _stockPushTimers[k];
-    _upsertStockRows([_stockRow(item)]).catch(console.error);
+    const _row=[_stockRow(item)]; _inOrder('stock',()=>_upsertStockRows(_row)).catch(console.error);
   },800);
 }
 function updStock(id,f,val){
@@ -6983,7 +7120,7 @@ function _doSaveShift(){
   const _isResave=false;   // the old entry's effects were undone above
   // Line-level detail of what was sold off the counter. Stored on the shift so
   // COGS can be costed against real purchase prices instead of a blanket ratio.
-  const _stockSold=[];
+  const _stockSold=[]; let _psTaken=null;
   document.querySelectorAll('.ss-qty').forEach(el=>{
     const qty=parseFloat(el.value)||0;
     if(qty>0){
@@ -6998,11 +7135,16 @@ function _doSaveShift(){
     const qty=parseFloat(el.value)||0;
     if(qty>0){
       const item=stock.find(x=>x.id==el.dataset.id);
-      if(item)item.qty=Math.round(Math.max(0,item.qty-qty)*1000)/1000;
+      if(item){   // MF_UPKEEP_V1: remember what really came off, for the undo
+        const was=item.qty; item.qty=Math.round(Math.max(0,was-qty)*1000)/1000;
+        const line=_stockSold.find(x=>String(x.id)===String(item.id));
+        if(line)line.taken=Math.round((was-item.qty)*1000)/1000;
+      }
     }
   });
 
   // ── Auto-deduct 40ml Pack Oil from stock ──
+  _psTaken=0;
   // ps = packs sold this shift (pack_prev - pack_cur)
   if(c.ps > 0){
     const pouch40 = stock.find(x =>
@@ -7011,7 +7153,9 @@ function _doSaveShift(){
       (x.name.toLowerCase().includes('pouch') || x.name.toLowerCase().includes('pack'))
     );
     if(pouch40){
-      pouch40.qty = Math.round(Math.max(0, pouch40.qty - c.ps) * 1000) / 1000;
+      const was=pouch40.qty;
+      pouch40.qty = Math.round(Math.max(0, was - c.ps) * 1000) / 1000;
+      _psTaken=Math.round((was-pouch40.qty)*1000)/1000;
     }
   }
 
@@ -7027,7 +7171,7 @@ function _doSaveShift(){
   // must not be charged to the 0.5 L shelf just because that one was configured.
   (c.looseOpened||[]).forEach(function(o){
     const _src=stock.find(x=>String(x.id)===String(o.id));
-    if(_src)_src.qty=Math.max(0,Math.round(_src.qty)-Math.round(o.qty||0));
+    if(_src){ const was=Math.round(_src.qty); _src.qty=Math.max(0,was-Math.round(o.qty||0)); o.taken=was-_src.qty; }
   });
 
   saveStockLS();
@@ -7128,7 +7272,7 @@ function _doSaveShift(){
             hsd2_prev:v('hsd2_prev'),hsd2_cur:v('hsd2_cur'),
             // Not columns on shift_records: without riding here they never
             // left this device and the next sync wiped them everywhere.
-            ps:c.ps||0, os:c.os||0, handover:_r2(c.handover||0), looseOpened:c.looseOpened||[],
+            ps:c.ps||0, ps_taken:_psTaken, os:c.os||0, handover:_r2(c.handover||0), looseOpened:c.looseOpened||[],
             // MF_TANK_PACK_V1: 40 ml counter readings, so the next shift can
             // carry the closing forward and History can show units opened.
             pack_prev:_vn('pack_prev'), pack_cur:_vn('pack_cur'), pack_units:c.packUnits||0,
@@ -7345,19 +7489,20 @@ function _applyShiftUndo(plan){
   // 1. counter stock back
   (rec.stockSold||[]).forEach(function(it){
     const item=stock.find(x=>String(x.id)===String(it.id));
-    if(item)item.qty=Math.round((item.qty+(parseFloat(it.qty)||0))*1000)/1000;
+    if(item)item.qty=Math.round((item.qty+(parseFloat(it.taken!=null?it.taken:it.qty)||0))*1000)/1000;
   });
   // 2. 40 ml packs back
   if(rec.ps>0){
     const pouch40=stock.find(x=>x.name.toLowerCase().includes('40')&&x.name.toLowerCase().includes('ml')&&
       (x.name.toLowerCase().includes('pouch')||x.name.toLowerCase().includes('pack')));
-    if(pouch40)pouch40.qty=Math.round((pouch40.qty+rec.ps)*1000)/1000;
+    const back=(rec.meters&&rec.meters.ps_taken!=null)?+rec.meters.ps_taken:rec.ps;
+    if(pouch40)pouch40.qty=Math.round((pouch40.qty+back)*1000)/1000;
   }
   // 3. loose oil back — each bottle onto the shelf it came off
   if(Array.isArray(rec.looseOpened)&&rec.looseOpened.length){
     rec.looseOpened.forEach(function(o){
       const src=stock.find(x=>String(x.id)===String(o.id));
-      if(src)src.qty=Math.max(0,Math.round(src.qty)+Math.round(o.qty||0));
+      if(src)src.qty=Math.max(0,Math.round(src.qty)+Math.round((o.taken!=null?o.taken:o.qty)||0));
     });
   } else if(rec.os>0&&rec.looseOilUnits>0){
     const cfg=_looseOilCfg();
@@ -11984,7 +12129,44 @@ function _posCmp(d1,r1,d2,r2){
 // The most recent dip strictly before a point in time. A physical dip is a
 // measurement; everything before it is history, so the tank level is counted
 // forward from there rather than from an opening figure typed in months ago.
-function _anchorDip(type,date,rank){
+// MF_SPEED_V1 — a list of dips asks for the book at every one of them, and each
+// answer used to read every dip, load and shift again: dips × shifts, growing
+// with the square of the months on record. This sorts them once, for ONE list,
+// and is thrown away with it — nothing is remembered between calls, so there is
+// nothing to go stale. Returns null (use the full scan) if any date is not
+// YYYY-MM-DD, because the order below relies on it.
+function _tankIndex(){
+  var ok=true, iso=/^\d{4}-\d{2}-\d{2}$/;
+  var key=function(d,r){ if(!iso.test(String(d||'')))ok=false; return d+'|'+r; };
+  var ix={MSD:{dips:[],loads:[],shifts:null},HSD:{dips:[],loads:[],shifts:null}};
+  var by=function(a,b){ return a.k<b.k?-1:(a.k>b.k?1:a.i-b.i); };
+  (typeof dipReadings!=='undefined'?dipReadings:[]).forEach(function(d,i){
+    if(ix[d.type])ix[d.type].dips.push({k:key(d.date,_slotRank(d.slot)),i:i,s:String(d.savedAt||''),row:d}); });
+  (typeof fuelLoads!=='undefined'?fuelLoads:[]).forEach(function(l,i){
+    if(ix[l.type])ix[l.type].loads.push({k:key(l.date,1.5),i:i,row:l}); });
+  var sh=records.map(function(r,i){ return {k:key(r.date,_shiftRank(r.shift)),i:i,row:r}; }).sort(by);
+  if(!ok)return null;
+  ['MSD','HSD'].forEach(function(t){
+    // same point: recorded last wins; recorded together: first in the list wins
+    ix[t].dips.sort(function(a,b){ return a.k<b.k?-1:(a.k>b.k?1:(a.s<b.s?-1:(a.s>b.s?1:b.i-a.i))); });
+    ix[t].loads.sort(by); ix[t].shifts=sh;
+  });
+  return ix;
+}
+// First position in a sorted list whose key is >= k (or > k when after).
+function _ixPos(list,k,after){
+  var lo=0,hi=list.length;
+  while(lo<hi){ var m=(lo+hi)>>1; if(after?list[m].k<=k:list[m].k<k)lo=m+1; else hi=m; }
+  return lo;
+}
+// Rows strictly after `from`, up to and including `to`, in their original
+// order, so the litres add up in the same order and to the same last digit.
+function _ixRange(list,from,to){
+  var a=from?_ixPos(list,from.date+'|'+from.rank,true):0, b=_ixPos(list,to.date+'|'+to.rank,true);
+  return a>=b?[]:list.slice(a,b).sort(function(x,y){return x.i-y.i;}).map(function(x){return x.row;});
+}
+function _anchorDip(type,date,rank,ix){
+  if(ix&&ix[type]){ var _p=_ixPos(ix[type].dips,date+'|'+rank,false); return _p?ix[type].dips[_p-1].row:null; }
   var best=null;
   (typeof dipReadings!=='undefined'?dipReadings:[]).forEach(function(d){
     if(d.type!==type)return;
@@ -11997,9 +12179,10 @@ function _anchorDip(type,date,rank){
 }
 
 // Litres in and out strictly after `from` and up to and including `to`.
-function _tankMovement(type,from,to){
+function _tankMovement(type,from,to,ix){
   var loaded=0,sold=0,tested=0;
-  (typeof fuelLoads!=='undefined'?fuelLoads:[]).forEach(function(l){
+  var _x=ix&&ix[type];   // MF_SPEED_V1: only the rows in range; the checks below still run
+  (_x?_ixRange(_x.loads,from,to):(typeof fuelLoads!=='undefined'?fuelLoads:[])).forEach(function(l){
     if(l.type!==type)return;
     // MF_TANK_PACK_V1: a tanker has no clock time. Tankers come in daylight,
     // which at this station is the Night shift (D 9 AM - 6 PM). At rank 1 a
@@ -12010,7 +12193,7 @@ function _tankMovement(type,from,to){
     if(_posCmp(l.date,lr,to.date,to.rank)>0)return;
     loaded+=(typeof _flStockL==='function')?_flStockL(l):(parseFloat(l.vol)||0);   // MF_FUELLOAD_V1: litres received when a shortfall is settled
   });
-  records.forEach(function(r){
+  (_x?_ixRange(_x.shifts,from,to):records).forEach(function(r){
     var rr=_shiftRank(r.shift);
     if(from&&_posCmp(r.date,rr,from.date,from.rank)<=0)return;
     if(_posCmp(r.date,rr,to.date,to.rank)>0)return;
@@ -12040,9 +12223,9 @@ function _openingAsOfSlot(){
   var s=localStorage.getItem('fuelOpeningAsOfSlot')||'open';
   return (s==='mid'||s==='close')?s:'open';
 }
-function bookStock(type,date,slot){
+function bookStock(type,date,slot,ix){   // ix: optional, from _tankIndex()
   var rank=_slotRank(slot);
-  var anchor=_anchorDip(type,date,rank);
+  var anchor=_anchorDip(type,date,rank,ix);
   var _asOf=_openingAsOf();
   if(_asOf){
     var _opV=(type==='MSD'?(fuelOpeningMSD||0):(fuelOpeningHSD||0));
@@ -12054,13 +12237,13 @@ function bookStock(type,date,slot){
     // The opening measurement wins over any dip taken before it.
     if(_posCmp(_asOf,_opR,date,rank)<=0 &&   // MF_ATG_REVERSE_V1: <= so the opening point itself reads the opening
        (!anchor||_posCmp(_asOf,_opR,anchor.date,_slotRank(anchor.slot))>0)){
-      var _mo=_tankMovement(type,_opP,{date:date,rank:rank});
+      var _mo=_tankMovement(type,_opP,{date:date,rank:rank},ix);
       return {open:_opV,loaded:_mo.loaded,sold:_mo.sold,tested:_mo.tested,
               book:_opV+_mo.loaded-_mo.sold+_mo.tested,anchor:null,since:_opL};
     }
     if(!anchor){
       // A point at or before the opening: count backwards from it.
-      var _mb=_tankMovement(type,{date:date,rank:rank},_opP);
+      var _mb=_tankMovement(type,{date:date,rank:rank},_opP,ix);
       return {open:_opV,loaded:-_mb.loaded,sold:-_mb.sold,tested:-_mb.tested,
               book:_opV-_mb.loaded+_mb.sold-_mb.tested,anchor:null,since:_opL};
     }
@@ -12068,7 +12251,7 @@ function bookStock(type,date,slot){
   var base=anchor?(parseFloat(anchor.observed)||0)
                  :(type==='MSD'?(fuelOpeningMSD||0):(fuelOpeningHSD||0));
   var from=anchor?{date:anchor.date,rank:_slotRank(anchor.slot)}:null;
-  var mv=_tankMovement(type,from,{date:date,rank:rank});
+  var mv=_tankMovement(type,from,{date:date,rank:rank},ix);
   return {open:base,loaded:mv.loaded,sold:mv.sold,tested:mv.tested,
           book:base+mv.loaded-mv.sold+mv.tested,
           anchor:anchor,
@@ -12204,8 +12387,8 @@ function _dipSorted(){
 // Variation against the book as it stands NOW. The figure saved with a dip
 // was measured against the book of that day and goes stale whenever the
 // opening, a load or a shift before it is corrected.
-function _dipLive(r){
-  var b=bookStock(r.type,r.date,r.slot);
+function _dipLive(r,ix){
+  var b=bookStock(r.type,r.date,r.slot,ix);
   var o=Object.assign({},r);
   o.book=_r2(b.book); o.variation=_r2((parseFloat(r.observed)||0)-b.book);
   o.unused=(typeof _dipBeforeOpening==='function')&&_dipBeforeOpening(r);
@@ -12215,7 +12398,7 @@ function _dipLive(r){
   if(_m){ var _c=_dipCause(_m.cause); o.cause=_m.cause||''; o.causeNote=_m.note||''; o.explained=!!(_c&&_c[2]); }
   return o;
 }
-function _dipSortedLive(){ return _dipSorted().map(_dipLive); }
+function _dipSortedLive(){ var ix=_tankIndex(); return _dipSorted().map(function(r){ return _dipLive(r,ix); }); }   // MF_SPEED_V1
 function _dipLiveVar(r){ return _dipLive(r).variation; }
 
 // ATG figures ride in the notes (dip_readings has no columns for them), so
@@ -16313,16 +16496,25 @@ async function sbSaveDrawing(d){
       if(error)throw error;
     }catch(e2){
       console.warn('owner_drawings rejected owner/updated_at, retrying minimal:',e2.message);
-      delete base.updated_at;
-      await _sbUpsert('owner_drawings', base);
+      const _m=String(e2&&e2.message||e2);   // MF_UPKEEP_V1: the owner's name is dropped only if there is no column for it
+      if(_isMissingCol(_m)||/owner|updated_at/.test(_m)&&!/row-level|permission/i.test(_m)){ delete base.updated_at; await _sbUpsert('owner_drawings', base); }
+      else await _sbUpsert('owner_drawings', Object.assign({owner:d.owner||''},base));
     }
   }catch(e){console.error('Save drawing failed:',e.message);}
 }
-async function sbLoadStaffAll(){
+async function sbLoadStaffAll(only){   // MF_SPEED_V1: `only` as in loadAllFromSupabase
   if(!_currentUser||!_supa)return;
   try{
-    const sR=await _supa.from('staff').select('*').eq('user_id',_currentUser.id);
-    if(sR.error){console.warn('staff read rejected:',sR.error.message);return;}
+    const want=t=>!only||!!only[t], _no={data:null};
+    const _payOk=!(typeof _staffPayOk==='function'&&!_staffPayOk());
+    const [sR,aR,pR]=await Promise.all([
+      want('staff')?_supa.from('staff').select('*').eq('user_id',_currentUser.id):_no,
+      want('staff_attendance')?_sbSelectAll('staff_attendance',q=>q.eq('user_id',_currentUser.id)
+        .order('date',{ascending:false}).order('staff_id',{ascending:true}).order('shift',{ascending:true})):_no,
+      want('staff_payments')&&_payOk?_sbSelectAll('staff_payments',q=>q.eq('user_id',_currentUser.id)
+        .order('date',{ascending:false}).order('id',{ascending:true})):_no]);
+    _mfNeed('staff',sR.data&&sR.data[0]);
+    if(sR.error){_mfPullBad=true;console.warn('staff read rejected:',sR.error.message);return;}
     if(sR.data){
       // Replacing the array threw away anything added on this phone that had
       // not reached the server yet — a new staff member entered offline was
@@ -16344,9 +16536,7 @@ async function sbLoadStaffAll(){
     // dropped by the server AND wiped locally, taking the payroll with them.
     // .limit(8000) was capped at the server's 1000 rows — about five months
     // of attendance for three staff. Paged now.
-    const aR=await _sbSelectAll('staff_attendance',q=>q.eq('user_id',_currentUser.id)
-      .order('date',{ascending:false}).order('staff_id',{ascending:true}).order('shift',{ascending:true}));
-    if(aR.error){console.warn('staff_attendance read rejected:',aR.error.message);}
+    if(aR.error){_mfPullBad=true;console.warn('staff_attendance read rejected:',aR.error.message);}
     else if(aR.data){
       const remoteAtt=aR.data.map(r=>({
         id:Number(r.id),staffId:Number(r.staff_id),date:r.date,
@@ -16357,9 +16547,7 @@ async function sbLoadStaffAll(){
       for(const a of mA.localOnly){ try{ await sbSaveAttendance(a); }catch(e){} }
     }
     if(typeof _staffPayOk==='function'&&!_staffPayOk()){ staffPayments=[]; savePayLS(); return; }   // MF_STAFF_V1
-    const pR=await _sbSelectAll('staff_payments',q=>q.eq('user_id',_currentUser.id)
-      .order('date',{ascending:false}).order('id',{ascending:true}));
-    if(pR.error){console.warn('staff_payments read rejected:',pR.error.message);}
+    if(pR.error){_mfPullBad=true;console.warn('staff_payments read rejected:',pR.error.message);}
     else if(pR.data){
       const remotePay=_dropDeleted('staff_payments',pR.data).map(r=>({
         id:Number(r.id),staffId:Number(r.staff_id),date:r.date,
@@ -16375,7 +16563,7 @@ async function sbLoadStaffAll(){
       staffPayments=mP.merged; savePayLS();
       for(const p of mP.localOnly){ try{ await sbSavePayment(p); }catch(e){} }
     }
-  }catch(e){console.warn('Staff sync failed (tables may not exist yet):',e.message);}
+  }catch(e){_mfPullBad=true;console.warn('Staff sync failed (tables may not exist yet):',e.message);}
 }
 async function sbLoadDrawings(){
   if(!_currentUser||!_supa)return;
@@ -16383,7 +16571,7 @@ async function sbLoadDrawings(){
     const r=await _supa.from('owner_drawings').select('*').eq('user_id',_currentUser.id).order('date',{ascending:false}).limit(500);
     // supabase-js resolves with {error}; an unchecked read looked like an empty
     // table, so a permissions failure silently wiped the page.
-    if(r.error){console.warn('owner_drawings read rejected:',r.error.message);return;}
+    if(r.error){_mfPullBad=true;console.warn('owner_drawings read rejected:',r.error.message);return;}
     const remote=(r.data||[]).map(x=>({
       id:Number(x.id),date:x.date,amount:x.amount,owner:x.owner||'',
       purpose:x.purpose,notes:x.notes,createdBy:x.created_by,
@@ -16395,7 +16583,7 @@ async function sbLoadDrawings(){
     ownerDrawings=m.merged.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
     saveDrawingsLS();
     for(const d of m.localOnly){ await sbSaveDrawing(d); }
-  }catch(e){console.warn('Drawings sync failed (table may not exist yet):',e.message);}
+  }catch(e){_mfPullBad=true;console.warn('Drawings sync failed (table may not exist yet):',e.message);}
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -16541,7 +16729,7 @@ async function sbLoadNotes(){
   if(!_currentUser||!_supa)return;
   var r=await _supa.from('notes').select('*').eq('user_id',_currentUser.id)
           .order('updated_at',{ascending:false}).limit(500);
-  if(r.error){console.warn('notes read rejected:',r.error.message);return;}
+  if(r.error){_mfPullBad=true;console.warn('notes read rejected:',r.error.message);return;}
   var remote=(r.data||[]).map(function(x){return {
     id:Number(x.id),title:x.title,body:x.body,tag:x.tag,pinned:!!x.pinned,
     createdAt:x.created_at,updatedAt:x.updated_at,
@@ -17208,11 +17396,19 @@ async function _applyDelete(table, col, id){
 var MF_TOMB_KEY='mf_tombstones';
 var MF_TOMB_DAYS=60;   // long enough for a phone that was off for a month
 
+// MF_SPEED_V1: the merge asks once per row. Parsed again only when the stored
+// text differs, so a delete made in another tab is still seen.
+var _tombMemo={raw:null,obj:null};
 function _tombRead(){
-  try{ return JSON.parse(localStorage.getItem(MF_TOMB_KEY)||'{}'); }catch(e){ return {}; }
+  try{
+    var raw=localStorage.getItem(MF_TOMB_KEY)||'{}';
+    if(_tombMemo.raw!==raw)_tombMemo={raw:raw,obj:JSON.parse(raw)};
+    return _tombMemo.obj;
+  }catch(e){ return {}; }
 }
 function _tombWrite(t){
-  try{ localStorage.setItem(MF_TOMB_KEY, JSON.stringify(t)); }catch(e){}
+  try{ var raw=JSON.stringify(t); localStorage.setItem(MF_TOMB_KEY, raw); _tombMemo={raw:raw,obj:t}; }
+  catch(e){ _tombMemo={raw:null,obj:null}; }
 }
 function _tombKey(id){
   // Attendance uses "staffId|date|shift", which parseFloat would truncate to
@@ -17328,15 +17524,26 @@ function _outboxBadge(){
   el.style.cursor='pointer';
   el.onclick=function(){ if(typeof showSyncHealth==='function')showSyncHealth(); };
 }
-async function _outboxFlush(){
+var _outboxFlushP=null;   // MF_SPEED_V1: "back online" and a sync can both ask at once
+function _outboxFlush(){
+  if(!_outboxFlushP)_outboxFlushP=_outboxFlushRun().finally(function(){ _outboxFlushP=null; });
+  return _outboxFlushP;
+}
+async function _outboxFlushRun(){
   if(!_currentUser||!_supa)return 0;
   if(typeof navigator!=='undefined' && navigator.onLine===false)return 0;
   let q=_outboxRead();
   if(!q.length)return 0;
+  if(q.some(function(j){return j.qid==null;})){ q.forEach(function(j){ if(j.qid==null)j.qid=_newId(); }); _outboxWrite(q); }
+  const _taken=new Set(q.map(function(j){return String(j.qid);}));
   const _qc=_outboxCompact(q);          // MF_OUTBOX_DEDUPE_V1: collapse copies
   if(_qc.length!==q.length){ console.warn('Outbox: merged '+(q.length-_qc.length)+' duplicate job(s)'); q=_qc; }
   const kept=[];
   for(const job of q){
+    // MF_UPKEEP_V1: let a write already on its way finish; if it carried a newer
+    // copy of this row, the job is gone from the outbox and must not be sent.
+    if(_mfTail[job.table])await _mfTail[job.table];
+    if(!_outboxRead().some(function(j){return String(j.qid)===String(job.qid);}))continue;
     try{
       let error=null;
       if(job.op==='deleteWhere'){
@@ -17377,7 +17584,12 @@ async function _outboxFlush(){
     }
   }
   const sent=q.length-kept.length;
-  _outboxWrite(kept);
+  // MF_SPEED_V1: sending takes seconds and entries can be parked meanwhile.
+  // Writing back `kept` alone erased them. Remove only the jobs taken above.
+  const _now=_outboxRead();
+  const _left=kept.filter(function(k){return _now.some(function(j){return String(j.qid)===String(k.qid);});});   // MF_UPKEEP_V1: replaced meanwhile
+  const _late=_now.filter(function(j){return !_taken.has(String(j.qid));});
+  _outboxWrite(_late.length?_outboxCompact(_left.concat(_late)):_left);
   return sent;
 }
 
@@ -17394,8 +17606,20 @@ var MF_CONFLICT_KEY = {
 };
 function _conflictKey(table){ return MF_CONFLICT_KEY[table] || 'id'; }
 
-async function _sbUpsert(table, rows){
-  if(!_currentUser) return;
+// MF_UPKEEP_V1: writes to one table leave in the order they were made.
+var _writeQ={}, _stkPending=0;
+function _inOrder(key, fn){
+  var p=(_writeQ[key]||Promise.resolve()).then(fn);
+  _writeQ[key]=p.catch(function(){});
+  return p;
+}
+function _writesDone(){ return Promise.all(Object.keys(_writeQ).map(function(k){ return _writeQ[k]; })); }
+function _sbUpsert(table, rows){
+  // The session can end while a save is on its way. The row is kept for the next sign-in.
+  if(!_currentUser){ const a=Array.isArray(rows)?rows:[rows]; if(a.length)_outboxQueue(table,'upsert',a,null,'signed out'); return Promise.resolve(); }
+  return _inOrder(table, function(){ return _sbUpsertNow(table, rows); });
+}
+async function _sbUpsertNow(table, rows){
   const arr = Array.isArray(rows) ? rows : [rows];
   if(!arr.length) return;
   if(!_supa || (typeof navigator!=='undefined' && navigator.onLine===false)){
@@ -17441,6 +17665,23 @@ async function _sbUpsert(table, rows){
 // locally beats an older copy on the server instead of being overwritten by it.
 function _touch(o){ if(o&&typeof o==='object')o.updatedAt=new Date().toISOString(); return o; }
 
+// MF_SPEED_V1: the same moment is "…816Z" on the phone and "…816+00:00" from the
+// server; as text the phone's copy always won. Text only if one is not a time.
+function _tsCmp(a,b){
+  const x=Date.parse(a), y=Date.parse(b);
+  if(!isNaN(x)&&!isNaN(y)) return x-y;
+  return a<b?-1:(a>b?1:0);
+}
+// A row the server already has is not sent again for the same edit within five
+// minutes. If the first send failed it is in the outbox. Without this, a server
+// that cannot store the time would make every sync cause the next one.
+var _mfPushed={};
+function _pushedLately(table,id,ts){
+  const k=table+'|'+id, p=_mfPushed[k];
+  if(p&&p.ts===ts&&Date.now()-p.at<300000) return true;
+  _mfPushed[k]={ts:ts,at:Date.now()};
+  return false;
+}
 function _mergeById(local, remote, tsField, table){
   const out={}, localOnly=[];
   (local||[]).forEach(function(x){
@@ -17462,7 +17703,8 @@ function _mergeById(local, remote, tsField, table){
       if(!a&&!b){ out[k]={row:r,fromLocal:false}; }
       else if(!a){ out[k]={row:r,fromLocal:false}; }
       else if(!b){ out[k]={row:cur.row,fromLocal:true}; }
-      else out[k]= (b>=a) ? {row:r,fromLocal:false} : {row:cur.row,fromLocal:true};
+      else out[k]= (_tsCmp(b,a)>=0) ? {row:r,fromLocal:false} : {row:cur.row,fromLocal:true};
+      if(out[k].fromLocal&&table&&_pushedLately(table,k,a)){ out[k].fromLocal=false; _mfPullBad=true; }   // MF_SPEED_V1: keep ours, already sent. MF_UPKEEP_V1: but the server has not shown it back
     } else {
       out[k]={row:r,fromLocal:false};   // no timestamp to compare: server wins
     }
@@ -17604,7 +17846,10 @@ async function sbSaveRecord(rec) {
       delete base.deleted_at;
       if (typeof MF_SOFT_DEL !== 'undefined') MF_SOFT_DEL['shift_records'] = false;
     }
-    try { await _sbUpsert('shift_records', base); }
+    // MF_UPKEEP_V1: only a missing column is a reason to leave the sold items out.
+    // A weak signal or an ended session is not: they would be lost for good.
+    const _m = String(e && e.message || e), _noCol = _isMissingCol(_m) || /stock_sold/.test(_m);
+    try { await _sbUpsert('shift_records', _noCol ? base : full); }
     catch(e2){ console.error('Save shift record failed:',e2.message); }
   }
 }
@@ -17618,9 +17863,12 @@ async function sbSaveAllStock() {
   const changed = stock.filter(s => _stkSig[String(s.id)] !== _stkRowSig(s));
   if (!changed.length) return;
   const rows = changed.map(s => _stockRow(s));
-  await _upsertStockRows(rows);
+  // MF_UPKEEP_V1: mark at the moment of sending, or an undo + re-save made while
+  // this is on its way looks unchanged. Saved to the phone only once all arrive.
   changed.forEach(s => { _stkSig[String(s.id)] = _stkRowSig(s); });
-  _stkSigSave();
+  _stkPending++;
+  try { await _inOrder('stock', () => _upsertStockRows(rows)); }
+  finally { if (!--_stkPending) _stkSigSave(); }
   } catch(e){ console.error('Save stock failed:',e.message); }
 }
 
@@ -17633,8 +17881,23 @@ async function sbSaveAllStock() {
 // server cap. `build` adds filters and a STABLE order (range paging on a
 // non-unique order can skip or repeat rows at page edges).
 async function _sbSelectAll(table, build){
-  let from=0, all=[];
-  for(let guard=0; guard<500; guard++){
+  // MF_SPEED_V1: the first page also returns the total. A table that fits is one
+  // request (it was always two), and further pages are fetched side by side.
+  // The page size is whatever the server really gave. If the total is missing
+  // or the pages fall short of it, the page-by-page loop below still finishes.
+  let from=0, all=[], total=null;
+  const r0=await build(_supa.from(table).select('*',{count:'exact'})).range(0, 999);
+  if(r0.error) return {data:null, error:r0.error};
+  all=r0.data||[]; from=all.length;
+  if(typeof r0.count==='number') total=r0.count;
+  if(total!=null && from && from<total){
+    const step=from, more=[];
+    for(let o=step; o<total; o+=step) more.push(build(_supa.from(table).select('*')).range(o, o+step-1));
+    const pages=await Promise.all(more);
+    for(const p of pages){ if(p.error) return {data:null, error:p.error}; all=all.concat(p.data||[]); }
+    from=all.length;
+  }
+  for(let guard=0; guard<500 && !(total!=null && from>=total) && from; guard++){
     const r=await build(_supa.from(table).select('*')).range(from, from+999);
     if(r.error) return {data:null, error:r.error};
     const rows=r.data||[];
@@ -17642,6 +17905,7 @@ async function _sbSelectAll(table, build){
     all=all.concat(rows);
     from+=rows.length;
   }
+  _mfNeed(table, all[0]);   // MF_UPKEEP_V1
   // Soft-deleted rows. Every caller maps rows to camelCase WITHOUT deleted_at
   // before _dropDeleted sees them, so the flag never arrived and a delete made
   // on one device never reached the others. Tombstone them here and hand back
@@ -17692,10 +17956,11 @@ function _ledRowSig(e){
   let h=5381; for(let i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))|0;
   return (h>>>0).toString(36)+s.length.toString(36);
 }
-function _ledMarkSynced(rows){
+var _ledPending=0;
+function _ledMarkSynced(rows, noSave){
   const m=_ledSigMap();
   (rows||[]).forEach(function(e){ if(e&&e.id!=null) m[String(_intId(e.id))]=_ledRowSig(e); });
-  _ledSigSave();
+  if(!noSave)_ledSigSave();
 }
 // Take the baseline NOW, at load — before anything can be added. Taken lazily
 // at the first save, it would include the row being saved and skip it.
@@ -17707,7 +17972,8 @@ async function sbSaveLedgerEntry(entry, keepStamp) {
   if (!_currentUser) return;   // no _supa: _sbUpsert queues it
   try {
     const id = _intId(entry.id);
-    await _sbUpsert('ledger_entries', {
+    _ledMarkSynced([entry], true); _ledPending++;   // MF_UPKEEP_V1
+    try { await _sbUpsert('ledger_entries', {
       id: id, user_id: _currentUser.id,
       date: entry.date, customer: entry.customer, shift: entry.shift,
       fuel: entry.fuel, amount: entry.amount, paid_back: entry.paidBack||0,
@@ -17715,9 +17981,9 @@ async function sbSaveLedgerEntry(entry, keepStamp) {
       notes: entry.notes || '', shift_id: entry.shiftId || null,
       updated_at: keepStamp ? _ledgerStamp(entry) : _touch(entry).updatedAt,
       created_by: _currentUser.username, updated_by: _currentUser.username
-    });
+    }); }
     // _sbUpsert parks failures in the outbox, so the row is on its way either way.
-    _ledMarkSynced([entry]);
+    finally { if (!--_ledPending) _ledSigSave(); }
   } catch(e){ console.error('Save ledger entry failed:', e.message); }
 }
 
@@ -17774,8 +18040,10 @@ async function sbSaveAllLedger() {
     updated_at: _ledgerStamp(e),
     created_by: _currentUser.username, updated_by: _currentUser.username
   }));
-  if (rows.length) await _sbUpsert('ledger_entries', rows);
-  _ledMarkSynced(_dirty);
+  _ledMarkSynced(_dirty, true);   // MF_UPKEEP_V1: when sent, not when answered
+  _ledPending++;
+  try { await _sbUpsert('ledger_entries', rows); }
+  finally { if (!--_ledPending) _ledSigSave(); }
   } catch(e){ console.error('Save ledger failed:',e.message); }
 }
 
@@ -17926,7 +18194,8 @@ async function sbLoadCustProfiles() {
   if (!_currentUser || !_supa) return;
   try {
     const r = await _supa.from('customer_profiles').select('*').eq('user_id', _currentUser.id);
-    if (r.error) { console.warn('customer_profiles read rejected:', r.error.message); return; }
+    _mfNeed('customer_profiles', r.data && r.data[0]);
+    if (r.error) { _mfPullBad=true; console.warn('customer_profiles read rejected:', r.error.message); return; }
     // MERGE, not replace. Replacing wiped every profile this device had not
     // uploaded yet, and every billing block the server could not store.
     if (r.data) {
@@ -17939,7 +18208,7 @@ async function sbLoadCustProfiles() {
         const srv = { discountPerL: p.discount_per_l || 0, notes: p.notes || '',
                       billing: p.billing || {}, updatedAt: p.updated_at || '' };
         const loc = local[n];
-        if (loc && loc.updatedAt && String(loc.updatedAt) > String(srv.updatedAt)) {
+        if (loc && loc.updatedAt && _tsCmp(String(loc.updatedAt), String(srv.updatedAt)) > 0) {   // MF_SPEED_V1
           next[n] = loc; pushUp.push(n);                      // edited here, not uploaded yet
         } else {
           if (loc && _hasBilling(loc.billing) && !_hasBilling(srv.billing)) {
@@ -17956,7 +18225,7 @@ async function sbLoadCustProfiles() {
       saveCustProfiles();
       for (const n of pushUp) { try { await sbSaveCustProfile(n, true); } catch(e){} }
     }
-  } catch(e){ console.error('Load customer profiles failed:', e.message); }
+  } catch(e){ _mfPullBad=true; console.error('Load customer profiles failed:', e.message); }
 }
 
 // ── PACK REGISTER (40ml pack purchases) ──
@@ -17984,7 +18253,8 @@ async function sbLoadPackReg() {
   if (!_currentUser || !_supa) return;
   try {
     const r = await _supa.from('pack_register').select('*').eq('user_id', _currentUser.id).order('date', { ascending: false });
-    if (r.error) { console.warn('pack_register read rejected:', r.error.message); return; }
+    if (r.error) { _mfPullBad=true; console.warn('pack_register read rejected:', r.error.message); return; }
+    if (r.data && !r.data.length && packReg.length) _mfPullBad=true;   // MF_UPKEEP_V1: held only here
     if (r.data && r.data.length) {
       r.data = _dropDeleted('pack_register', r.data);
       packReg = r.data.map(p => ({
@@ -17993,7 +18263,7 @@ async function sbLoadPackReg() {
       }));
       savePackReg();
     }
-  } catch(e){ console.error('Load pack register failed:', e.message); }
+  } catch(e){ _mfPullBad=true; console.error('Load pack register failed:', e.message); }
 }
 
 // ── ACTIVITY LOG ──
@@ -18036,8 +18306,12 @@ async function sbLoadActivityLog(limit) {
   return JSON.parse(localStorage.getItem('activityLogLocal')||'[]').slice(0, limit||100);
 }
 
-async function loadAllFromSupabase(silent) {
+// MF_SPEED_V1: `only` ({table:true}) reads just those tables. Without it, all.
+var _lastFullSync=0, _syncLoading=0;
+async function loadAllFromSupabase(silent, only) {
   if (!_currentUser) return;
+  const want = t => !only || !!only[t];
+  const _no = {data:null, skip:true};      // not asked for: not an error, not an empty table
   if (!SUPABASE_URL || !SUPABASE_URL.startsWith('https://')) { if(!silent) showToast('Supabase not configured'); return; }
   // `supabase` is a CDN global. On a cold offline start, or if the CDN is
   // blocked, it is simply not there — and this ran inside a timer, so the
@@ -18046,10 +18320,14 @@ async function loadAllFromSupabase(silent) {
     console.warn('Supabase library not loaded — working from this device only');
     return;
   }
-  if (!_supa) _supa = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  if (!_supa) _supa = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {global:{fetch:_mfFetch}});
   if(!silent) showToast('⟳ Syncing data...');
 
   const uid = _currentUser.id;
+  _syncLoading++;
+  // MF_UPKEEP_V1: two syncs can overlap; one must not clear the other's warning.
+  if(_syncLoading===1)_mfPullBad=false;
+  const _wasSynced=!!only&&_mfSyncedOk();
   try {
     // Send anything parked on this device before pulling, otherwise the pull
     // could overwrite a local row that has not been uploaded yet.
@@ -18061,21 +18339,33 @@ async function loadAllFromSupabase(silent) {
     // Paged: an un-paged select stops at the server's 1000-row cap and the
     // oldest rows (old credit, old shifts) never reach a fresh device.
     const _byDate = q => q.eq('user_id', uid).order('date', { ascending: false }).order('id', { ascending: true });
-    const recRes   = await _sbSelectAll('shift_records',  _byDate);
-    const stockRes = await _sbSelectAll('stock_items',    q => q.eq('user_id', uid).order('id'));
-    const ledRes   = await _sbSelectAll('ledger_entries', _byDate);
-    const oilRes   = await _sbSelectAll('oil_invoices',   _byDate);
-    const flRes    = await _sbSelectAll('fuel_loads',     _byDate);
-    const setRes   = await _supa.from('app_settings').select('*').eq('user_id', uid).maybeSingle();
-    let dipRes = {data:null};
-    try{ dipRes = await _sbSelectAll('dip_readings', _byDate); }
-    catch(e){ console.warn('Dip readings table not present yet'); }
+    const _read = (t, b) => want(t) ? _sbSelectAll(t, b) : _no;
+    // These merge into their own lists and depend on nothing below.
+    const _others = Promise.all([
+      want('customer_profiles') ? sbLoadCustProfiles() : null,
+      want('pack_register')     ? sbLoadPackReg()      : null,
+      (want('staff')||want('staff_attendance')||want('staff_payments')) ? sbLoadStaffAll(only) : null,
+      want('owner_drawings')    ? sbLoadDrawings()     : null,
+      want('notes')             ? sbLoadNotes()        : null
+    ].map(p => Promise.resolve(p).catch(e => { _mfPullBad=true; console.warn('Not loaded:', e); })));
+    const _payP = Promise.resolve(_read('ledger_payments', _byDate)).catch(e => ({data:null, error:e}));
+    const _dipP = Promise.resolve(_read('dip_readings', _byDate))
+      .catch(e => { console.warn('Dip readings table not present yet'); return {data:null}; });
+    const [recRes, stockRes, ledRes, oilRes, flRes, setRes, dipRes] = await Promise.all([
+      _read('shift_records',  _byDate),
+      _read('stock_items',    q => q.eq('user_id', uid).order('id')),
+      _read('ledger_entries', _byDate),
+      _read('oil_invoices',   _byDate),
+      _read('fuel_loads',     _byDate),
+      want('app_settings') ? _supa.from('app_settings').select('*').eq('user_id', uid).maybeSingle() : _no,
+      _dipP
+    ]);
     // Payment history. Tolerant of the table being absent, like dip_readings:
     // paid_back on the bill is still authoritative, so a missing table costs
     // the history and nothing else.
     let payRes = {data:null};
     try{
-      payRes = await _sbSelectAll('ledger_payments', _byDate);
+      payRes = await _payP;
       if(payRes.error){
         MF_PAYTBL_OK=false;
         console.warn('ledger_payments not available ('+payRes.error.message+
@@ -18094,6 +18384,7 @@ async function loadAllFromSupabase(silent) {
       ['dip_readings',   dipRes]
     ].filter(function(p){ return p[1] && p[1].error; })
      .map(function(p){ return p[0]+': '+(p[1].error.message||'read rejected'); });
+    if(_readErrs.length||!MF_PAYTBL_OK||(!dipRes.data&&!dipRes.skip))_mfPullBad=true;
     if(_readErrs.length){
       console.error('SYNC READ FAILED —', _readErrs.join(' | '));
       showToast('⚠ Cannot read '+_readErrs.length+' table(s): '+_readErrs[0].slice(0,70));
@@ -18101,7 +18392,7 @@ async function loadAllFromSupabase(silent) {
     // Nothing came back from any table at all. Either the station has no data
     // yet, or every row is still keyed to the old per-username user_id and
     // db/008_one_station.sql has not been applied.
-    if(!_readErrs.length && !(recRes.data||[]).length && !(stockRes.data||[]).length
+    if(!only && !_readErrs.length && !(recRes.data||[]).length && !(stockRes.data||[]).length
        && !(ledRes.data||[]).length && !setRes.data){
       console.warn('Server returned nothing for user_id="'+uid+'". If this station '+
         'has data, apply db/008_one_station.sql — rows are still keyed to usernames.');
@@ -18144,7 +18435,9 @@ async function loadAllFromSupabase(silent) {
       const mrg = _mergeById(stock, _dropDeleted('stock_items',remoteStock), 'updatedAt', 'stock_items');
       stock = mrg.merged;
       { const _lo=new Set(mrg.localOnly.map(function(x){return String(x.id);}));   // MF_OIL_V1
-        stock.forEach(function(s){ if(!_lo.has(String(s.id)))_stkSig[String(s.id)]=_stkRowSig(s); }); _stkSigSave(); }
+        stock.forEach(function(s){ if(!_lo.has(String(s.id)))_stkSig[String(s.id)]=_stkRowSig(s); });
+        if(!_stkPending)_lo.forEach(function(id){ delete _stkSig[id]; });   // MF_UPKEEP_V1: the server's copy is older, whatever was marked
+        _stkSigSave(); }
       localStorage.setItem('fuelStock', JSON.stringify(stock));
       if (mrg.localOnly.length) await sbSaveAllStock();
     }
@@ -18232,8 +18525,8 @@ async function loadAllFromSupabase(silent) {
       const mrgD = _mergeById(typeof dipReadings!=='undefined'?dipReadings:[], _dropDeleted('dip_readings',remoteDips), 'savedAt', 'dip_readings');
       dipReadings = mrgD.merged;
       saveDipsLS();
-      mrgD.localOnly.forEach(function(d){ sbSaveDip(d).catch(function(){}); });
-      if(typeof renderDip==='function')renderDip();
+      for(const d of mrgD.localOnly){ try{ await sbSaveDip(d); }catch(e){ _mfPullBad=true; } }
+      if(typeof renderDip==='function'&&document.querySelector('#page-dip.active'))renderDip();   // MF_SPEED_V1: showPage draws it on open
     }
 
     if (setRes.data && _settingsUnsent()) {
@@ -18246,7 +18539,7 @@ async function loadAllFromSupabase(silent) {
       if (s.opening_msd != null) { fuelOpeningMSD = s.opening_msd; localStorage.setItem('fuelOpeningMSD', s.opening_msd); _setInputIfIdle('msd_opening', s.opening_msd); }
       if (s.config) _applyDeviceConfig(s.config);
       if (s.opening_hsd != null) { fuelOpeningHSD = s.opening_hsd; localStorage.setItem('fuelOpeningHSD', s.opening_hsd); _setInputIfIdle('hsd_opening', s.opening_hsd); }
-    } else if (!setRes.error) {
+    } else if (!setRes.error && !setRes.skip) {
       // No settings row on the server yet. Seed it from this device rather
       // than waiting for someone to touch a rate, or opening volumes and tank
       // config stay device-local forever.
@@ -18254,22 +18547,26 @@ async function loadAllFromSupabase(silent) {
     }
 
     // Load customer profiles & pack register (new tables, may not exist on old schemas)
-    try { await sbLoadCustProfiles(); } catch(e){ console.warn('Customer profiles not loaded:',e); }
-    try { await sbLoadPackReg(); } catch(e){ console.warn('Pack register not loaded:',e); }
-    try { await sbLoadStaffAll(); } catch(e){ console.warn('Staff not loaded:',e); }
-    try { await sbLoadDrawings(); } catch(e){ console.warn('Drawings not loaded:',e); }
-    try { await sbLoadNotes(); } catch(e){ console.warn('Notes not loaded:',e); }
+    await _others;                         // MF_SPEED_V1: started with the reads above
+    if(_readErrs.length) _lastFullSync=0;  // the next poll reads everything again
+    else if(!only) _lastFullSync=Date.now();
 
     // Re-render everything after sync — unless somebody is mid-entry.
     if(typeof _rerenderAfterSync==='function')_rerenderAfterSync();
     if(!silent) showToast('✓ Data synced!');
     _lastSyncTime = Date.now();
     updateSyncLabel();
+    // MF_UPKEEP_V1: remember what this phone held when the server had all of it.
+    // A sync of some tables proves nothing about the rest, so it only carries
+    // the mark forward. The short wait lets a save made just now be counted.
+    await new Promise(function(r){ setTimeout(r,50); });
+    if(_mfPullBad||MF_BILLING_COL===false||!_currentUser||!_mfIdle())localStorage.removeItem('mf_clean_sig');
+    else if(!only||_wasSynced){ localStorage.setItem('mf_clean_sig',_mfDataSig()); return !only; }
 
   } catch(e) {
     console.error('Sync error:', e);
     showToast('⚠ Sync error — check console');
-  }
+  } finally { _syncLoading--; }
 }
 
 
@@ -18458,7 +18755,7 @@ function renderLiveStock(){
       llEl.innerHTML=
         '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center">'+
         '<div style="background:var(--s3);border-radius:4px;padding:8px"><div style="font-size:9px;color:var(--muted);margin-bottom:3px">DATE</div><div style="font-weight:700;color:var(--text)">'+lastLoad.date+'</div></div>'+
-        '<div style="background:var(--s3);border-radius:4px;padding:8px"><div style="font-size:9px;color:var(--muted);margin-bottom:3px">SUPPLIER</div><div style="font-weight:700;color:var(--text)">'+lastLoad.supplier+'</div></div>'+
+        '<div style="background:var(--s3);border-radius:4px;padding:8px"><div style="font-size:9px;color:var(--muted);margin-bottom:3px">SUPPLIER</div><div style="font-weight:700;color:var(--text)">'+_esc(lastLoad.supplier)+'</div></div>'+
         '<div style="background:var(--s3);border-radius:4px;padding:8px"><div style="font-size:9px;color:var(--muted);margin-bottom:3px">VOLUME</div><div style="font-weight:700;color:'+(lastLoad.type==='MSD'?'var(--petrol)':'var(--diesel)')+'">'+((lastLoad.volKL||lastLoad.vol/1000)||0).toFixed(3)+' KL</div></div>'+
         '<div style="background:var(--s3);border-radius:4px;padding:8px"><div style="font-size:9px;color:var(--muted);margin-bottom:3px">TOTAL COST</div><div style="font-weight:700;color:var(--red)">'+fmtCur(lastLoad.totalCost||0)+'</div></div>'+
         '</div>';
@@ -18549,7 +18846,8 @@ function startSyncPolling(){
     // If the realtime channel is live it already tells us about changes, so a
     // poll would just burn egress. Poll only as a fallback, or to drain the
     // outbox when there is something waiting.
-    if(_realtimeLive && !_outboxDepth()) return;
+    // MF_SPEED_V1: but not for ever — a live channel can still miss a message.
+    if(_realtimeLive && !_outboxDepth() && Date.now()-_lastFullSync < 1800000) return;
     silentSync();
   }, 300000); // every 5 minutes — see note above on free-tier egress
 }
@@ -18562,28 +18860,46 @@ function stopSyncPolling(){
 }
 
 // ── Layer 3: Supabase Realtime subscription ──
-var _realtimeLive = false;
+var _realtimeLive = false;      // the `main` group below is being delivered
+// MF_SPEED_V1 — one channel per group. The server refuses a WHOLE channel if any
+// table in it is not published for realtime, so a table that may not be is kept
+// away from the ones that matter. A group that is not live is simply re-read
+// along with whatever did change, which is what every change used to do.
+var MF_RT_GROUPS = {
+  main:  ['shift_records','ledger_entries','fuel_loads','stock_items','oil_invoices','app_settings','owner_drawings'],
+  more:  ['dip_readings','customer_profiles','pack_register','staff','staff_attendance','staff_payments'],
+  pays:  ['ledger_payments'],   // published by db/014
+  notes: ['notes']              // published by db/022
+};
+var _rtLive = {}, _rtChannels = [];
+function _rtSetLive(g, on, why){
+  const was=_rtLive[g];
+  _rtLive[g]=on;
+  if(g==='main')_realtimeLive=on;
+  // Live again after a break: whatever changed in between was never announced.
+  // Not when everything was read just now — opening the app from the background
+  // does that itself, and it would be the same download twice.
+  if(on && was===false && Date.now()-_lastFullSync>10000) MF_RT_GROUPS[g].forEach(_syncTable);
+  if(!on && was!==false) console.warn('Realtime ('+g+') not delivering ('+why+')'+(g==='main'?' — polling every 5 min instead.':''));
+}
 function startRealtimeSync(){
   if(!_supa || !_currentUser || _realtimeChannel) return;
   try {
-    _realtimeChannel = _supa
-      .channel('manifuels-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'shift_records' },    function(){ silentSync(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'ledger_entries' },   function(){ silentSync(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'fuel_loads' },       function(){ silentSync(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_items' },      function(){ silentSync(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'oil_invoices' },     function(){ silentSync(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' },     function(){ silentSync(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'owner_drawings' },   function(){ silentSync(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'notes' },            function(){ silentSync(); })
-      .subscribe(function(status){
-        _realtimeLive = (status === 'SUBSCRIBED');
-        if(!_realtimeLive){
-          // Most often this means the tables are not in the supabase_realtime
-          // publication — db/003_realtime.sql, or Database → Replication.
-          console.warn('Realtime not delivering ('+status+') — polling every 5 min instead.');
-        }
+    Object.keys(MF_RT_GROUPS).forEach(function(g){
+      let ch=_supa.channel('manifuels-changes'+(g==='main'?'':'-'+g));
+      MF_RT_GROUPS[g].forEach(function(t){
+        ch=ch.on('postgres_changes', { event:'*', schema:'public', table:t }, function(){ _rtSetLive(g,true); _syncTable(t); });
       });
+      // Joining is not proof: the server confirms (or refuses) the tables in a
+      // separate message a moment later. Until then the group counts as not live.
+      ch=ch.on('system', {}, function(m){
+        if(m && m.extension==='postgres_changes') _rtSetLive(g, m.status==='ok', m.message);
+      }).subscribe(function(status){
+        if(status!=='SUBSCRIBED') _rtSetLive(g, false, status);
+      });
+      _rtChannels.push(ch);
+      if(g==='main')_realtimeChannel=ch;
+    });
   } catch(e){
     _realtimeLive = false;
     console.warn('Realtime not available:', e.message);
@@ -18591,11 +18907,30 @@ function startRealtimeSync(){
 }
 
 function stopRealtimeSync(){
-  _realtimeLive = false;
-  if(_realtimeChannel && _supa){
-    try { _supa.removeChannel(_realtimeChannel); } catch(e){}
-    _realtimeChannel = null;
-  }
+  const chs=_rtChannels;
+  _rtChannels=[]; _realtimeChannel=null;
+  clearTimeout(_syncTimer); _syncTimer=null; _syncDirty={};
+  chs.forEach(function(c){ try { _supa.removeChannel(c); } catch(e){} });
+  _rtLive={}; _realtimeLive=false;
+}
+
+// Changes come in bursts (one saved shift writes several tables). They are
+// collected for a moment and read together. One that arrives while a sync is
+// running waits for the next round — it used to be dropped.
+var _syncDirty={}, _syncTimer=null;
+function _syncTable(t){
+  _syncDirty[t]=true;
+  if(!_syncTimer)_syncTimer=setTimeout(_syncDirtyNow, 400);
+}
+function _syncDirtyNow(){
+  _syncTimer=null;
+  if(!_currentUser||!Object.keys(_syncDirty).length)return;
+  if(_syncInProgress||_syncLoading){ _syncTimer=setTimeout(_syncDirtyNow, 300); return; }
+  const only=_syncDirty; _syncDirty={};
+  Object.keys(MF_RT_GROUPS).forEach(function(g){
+    if(!_rtLive[g]) MF_RT_GROUPS[g].forEach(function(t){ only[t]=true; });
+  });
+  silentSync(only);
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -18628,14 +18963,18 @@ function _uiEditing(){
   return Date.now()-last < 20000;
 }
 
+// MF_SPEED_V1: the open page only. showPage() draws every other page from the
+// same data when it is opened. The sales list on the entry page is the one
+// exception: nothing redraws it on opening.
 function _rerenderAll(){
-  if(typeof renderMasterStock==='function')renderMasterStock();
   if(typeof renderStockSales==='function') renderStockSales();
-  if(typeof renderHistory==='function')    renderHistory();
-  if(typeof renderLedger==='function')     renderLedger();
-  if(typeof renderOilReg==='function')     renderOilReg();
-  if(typeof renderFuelLoads==='function')  renderFuelLoads();
-  if(typeof renderPackReg==='function')    renderPackReg();
+  const a=document.querySelector('.page.active'), pid=a&&a.id?a.id.replace('page-',''):'';
+  if(pid==='stock'   &&typeof renderMasterStock==='function')renderMasterStock();
+  if(pid==='history' &&typeof renderHistory==='function')    renderHistory();
+  if(pid==='ledger'  &&typeof renderLedger==='function')     renderLedger();
+  if(pid==='oilreg'  &&typeof renderOilReg==='function')     renderOilReg();
+  if(pid==='oilreg'  &&typeof renderPackReg==='function')    renderPackReg();
+  if(pid==='fuelload'&&typeof renderFuelLoads==='function')  renderFuelLoads();
 }
 
 // Hold the redraw until the field is left. The data is already merged into
@@ -18658,7 +18997,7 @@ document.addEventListener('focusout',function(){
 },true);
 
 // ── Silent sync — no toast, just pulls and updates ──
-async function silentSync(){
+async function silentSync(only){
   if(_syncInProgress || !_currentUser || !_supa) return;
   _syncInProgress = true;
 
@@ -18666,7 +19005,7 @@ async function silentSync(){
   if(si){ si.style.background='var(--diesel)'; si.style.boxShadow='0 0 8px var(--diesel)'; }
 
   try {
-    await loadAllFromSupabase(true);
+    await loadAllFromSupabase(true, only);
     _lastSyncTime = Date.now();
     updateSyncLabel();
 
@@ -18678,11 +19017,7 @@ async function silentSync(){
     if(activePage){
       var pid = activePage.id ? activePage.id.replace('page-','') : '';
       if(pid==='dashboard' && typeof renderDashboard==='function') renderDashboard();   // MF_AUDIT_FIX_V1: was 'entry'
-      if(pid==='history' && typeof renderHistory==='function')    renderHistory();
-      if(pid==='ledger'  && typeof renderLedger==='function')     renderLedger();
-      if(pid==='stock'   && typeof renderMasterStock==='function')renderMasterStock();
-      if(pid==='oilreg'  && typeof renderOilReg==='function')     renderOilReg();
-      if(pid==='fuelload'&& typeof renderFuelLoads==='function')  renderFuelLoads();
+      // history, ledger, stock, oilreg and fuelload were just drawn by _rerenderAll (MF_SPEED_V1)
       if(pid==='notes'   && typeof renderNotes==='function')      renderNotes();
       if(pid==='drawings'&& typeof renderDrawings==='function')   renderDrawings();
       if(pid==='report'  && typeof genReport==='function' && (document.getElementById('rep_from')||{}).value) genReport();

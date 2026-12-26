@@ -7,6 +7,50 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Upkeep fixes (`MF_UPKEEP_V1`, `patch_upkeep_fixes.py`)
+Needs `patch_speed.py` first. No database change.
+- **Replacing a saved shift no longer leaves the wrong stock on the server**, on
+  a weak connection too: an older copy waiting to be sent is dropped once a
+  newer one has arrived.
+- **Undoing a shift returns only what came off the shelf**, not what was typed.
+- **Sign-out removes business records from the phone** after a full clean sync.
+  Anything unsent, on its way or unreadable keeps them there.
+- **A save refused because the session just ended is kept** and sent at the next
+  sign-in. It used to be dropped.
+- **A shift saved on a weak signal keeps its list of items sold.**
+- **Angle brackets are stripped from server text**, so a name cannot act as page
+  markup.
+
+### Faster open, smaller syncs, no missed updates (`MF_SPEED_V1`, `patch_speed.py`)
+No database change needed. `db/022_realtime_notes.sql` is optional.
+
+Measured on a made-up nine-month station (548 shifts, 1,644 credit rows), 390 px
+wide, processor slowed 4x, 150 ms per request:
+
+| | Before | After |
+|---|---|---|
+| Dashboard visible after opening the app | 3.7 s | 0.8 s |
+| Everything synced after opening | 9.6 s | 1.8 s |
+| A full sync | 7.5 s, 28 requests | 0.7 s, 19 requests |
+| One credit row changed on another phone | 4.3 s, 1,775 KB | 1.0 s, 464 KB |
+| Alert check on every page change | 497 ms | 35 ms |
+
+- **Tables are read together**, each in one request when it fits.
+- **A change re-reads the tables that changed**, not all of them.
+- **Book stock for a list of dips** sorts the entries once instead of reading
+  every shift for every dip. Same figures to the last digit.
+- **Only the open page is redrawn** after a sync.
+- **A weak signal no longer blocks opening the app**: the saved copy opens after
+  3 seconds and the new one is ready for next time (`sw.js`).
+- **Fixed: a change that arrived during a sync was dropped** and stayed missing
+  until something else changed.
+- **Fixed: an entry parked while the outbox was being sent was erased.**
+- **Fixed: a saved row was sent to the server again on every sync.** Times were
+  compared as text, and the phone's "…Z" sorts after the server's "…+00:00".
+- **Fixed: "live" was assumed once the channel was joined.** It now waits for
+  the server to confirm. Tables are watched in four separate channels, so one
+  table that is not published cannot stop the others.
+
 ### The assistant can change a statement — not its figures (`MF_STATEMENT_EDIT_V1`, `patch_statement_edit.py`)
 Needs `patch_custom_report.py` first; run `patch_ai_assistant.py` after. No
 database change.
