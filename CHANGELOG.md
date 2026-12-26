@@ -7,6 +7,16 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Top bar (`MF_TOPBAR_V1`, `patch_topbar.py`)
+Needs `patch_menu_autohide.py` first. No database change.
+- **The date and Morning/Night buttons sit in the true centre** of the window.
+- **The time of the last sync is no longer shown there**; it looked like a
+  second clock. Point at the green dot, or open Sync Health, to see it.
+- **ASK is gone from the top bar.** It is on the dashboard and in the menu.
+- **Alerts are a bell with its count in one rounded button.** The bell is red
+  when something is urgent, amber for a warning, grey when all is clear.
+- **Picking an alert closes the list.** The same click used to reopen it.
+
 ### Menu hides after a pick (`MF_MENU_AUTOHIDE_V1`, `patch_menu_autohide.py`)
 Needs `patch_menu_min.py` first. No database change.
 - **On a computer the menu works as on a phone**: the three-line button opens
