@@ -33,6 +33,7 @@ when the connection comes back.
 - **Testing fuel and hydrometer draws** are metered in litres and returned to the tank, so they leave neither revenue nor stock wrong.
 - **Collections:** cash, GPay, Paytm, customer credit, credit repaid, cash handed over, and expenses by head (tea/food, items, chit fund, other).
 - **Tally:** what was collected against what was sold. Cash over or short is shown per shift.
+- **Pump notes:** staff note fuel given on credit, or paid to an owner's own UPI, when it happens. The shift form counts them; UPI to an owner counts once the owner confirms it.
 - **Staff on duty:** attendance is marked while entering the shift and written to the register on save.
 - **Shift locking.** A locked shift cannot be edited or deleted. Unlocking is owner-only, needs a reason and is logged.
 
