@@ -7,6 +7,20 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Pump notes (`MF_PUMPNOTES_V1`, `patch_pump_notes.py`)
+Needs `patch_bug_fixes.py`, and `db/023_pump_notes.sql` run once in Supabase.
+Until the script is run the app works as before and the notes stay switched off.
+
+- **Fuel given without cash is noted when it happens**, in the staff and manager
+  logins: who took it, which fuel, how much, who filled it. Works offline.
+- **The shift form counts the notes of its shift.** Saving the shift makes the
+  customers' bills. Credit typed as well as noted is asked about first.
+- **Money paid to an owner's own UPI has a place.** It counts only after an owner
+  confirms it; the server enforces that. It shows in the tally, shift detail,
+  business statement, workings and assistant. It is not booked as a drawing.
+- **A note or confirmation that comes after the shift was saved** corrects that
+  shift, unless it is locked or the customer has already paid on the bill.
+
 ### Bug fixes in the money paths (`MF_BUGFIX_V1`, `patch_bug_fixes.py`)
 Needs `patch_topbar.py` first. No database change. Each fault was reproduced
 on the old code before it was fixed.

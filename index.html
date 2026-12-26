@@ -430,7 +430,7 @@ function _mfDropParked(table,body,before){
 // later change on this phone, however it was made, no longer matches it.
 var _mfPullBad=false, _mfBootClean=false, _mfBootAt=Date.now();
 var MF_BIZ_KEYS=['fuelRecords','fuelStock','fuelLedger','fuelLedgerPayments','oilReg','fuelLoads','dipReadings','packReg',
-  'staffList','staffAttendance','staffPayments','ownerDrawings','mfNotes','custProfiles'];
+  'staffList','staffAttendance','staffPayments','ownerDrawings','mfNotes','custProfiles','pumpNotes'];
 function _mfDataSig(){
   return MF_BIZ_KEYS.map(function(k){
     var s=localStorage.getItem(k)||'', h=5381;
@@ -473,7 +473,7 @@ function _mfClearDevice(note){
   MF_BIZ_KEYS.concat('activityLogLocal')
     .forEach(function(k){ localStorage.setItem(k,'[]'); });   // '[]', not removed: a missing fuelStock loads the sample list
   localStorage.setItem('custProfiles','{}');
-  ['mf_led_sig','mf_stk_sig','mf_profile','mf_clean_sig'].forEach(function(k){ localStorage.removeItem(k); });
+  ['mf_led_sig','mf_stk_sig','mf_profile','mf_clean_sig','mf_pump_ok'].forEach(function(k){ localStorage.removeItem(k); });
   try{ sessionStorage.setItem('mf_login_note',note||''); }catch(e){}
   location.reload();                                 // drops the copy in memory and on the hidden pages
 }
@@ -508,6 +508,7 @@ function showApp(){
     var draw=function(){
       try{
         var pd=document.getElementById('page-dashboard');
+        _pnRedraw();   // MF_PUMPNOTES_V1
         if(typeof renderDashboard==='function'&&pd&&pd.classList.contains('active'))renderDashboard();
         if(typeof renderGlobalAlertBell==='function')renderGlobalAlertBell();
       }catch(e){ console.warn('First draw:',e); }   // never let a drawing fault stop the sync
@@ -959,6 +960,7 @@ initAuth();
     <button class="nav-tab" onclick="showPage('notes');closeMenu()"><span class="tab-icon">📝</span>Notes</button>
     <button class="nav-tab ai-only" onclick="closeMenu();mfAiOpen()"><span class="tab-icon">✦</span>Assistant</button><!-- MF_AI_V1 -->
     <div class="sidebar-section">SHIFT</div>
+    <button class="nav-tab pn-only" style="display:none" onclick="showPage('pump');closeMenu()"><span class="tab-icon">💳</span>Pump Notes</button><!-- MF_PUMPNOTES_V1 -->
     <button class="nav-tab" onclick="showPage('entry');closeMenu()"><span class="tab-icon">📋</span>Shift Entry</button>
     <button class="nav-tab" onclick="showPage('tally');closeMenu()"><span class="tab-icon">⚖</span>Tally</button>
     <button class="nav-tab" onclick="showPage('history');closeMenu()"><span class="tab-icon">🗂</span>History</button>
@@ -1291,6 +1293,7 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
         </div>
         <div class="dash-quick">
           <button class="dash-quick-btn primary" onclick="showPage('entry')">➕ NEW SHIFT</button>
+          <button class="dash-quick-btn primary pn-only" style="display:none" onclick="pnOpen()">💳 PUMP NOTE</button><!-- MF_PUMPNOTES_V1 -->
           <button class="dash-quick-btn" onclick="showPage('ledger')">📒 LEDGER</button>
           <button class="dash-quick-btn" onclick="showPage('fuelload')">⛽ FUEL LOAD</button>
           <button class="dash-quick-btn" onclick="showPage('report')">📈 REPORT</button>
@@ -1646,6 +1649,7 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
         <div class="res"><span class="res-lbl">Oil Value</span><span class="res-val b" id="oil_val">—</span></div>
       </div>
       <div class="sec"><span class="dot dd"></span>CREDIT CUSTOMERS</div>
+      <div class="card" id="pn_form" style="display:none"></div><!-- MF_PUMPNOTES_V1 -->
       <div class="card">
         <div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);display:grid;grid-template-columns:1fr 70px 110px 24px;gap:6px;margin-bottom:4px">
           <span>CUSTOMER</span>
@@ -1721,6 +1725,9 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
   </div>
 </div>
 
+<!-- ════ PUMP NOTES — MF_PUMPNOTES_V1 ════ -->
+<div class="page" id="page-pump" style="padding:16px"><div style="max-width:640px;margin:0 auto" id="pn_page"></div></div>
+
 <!-- ════ TALLY ════ -->
 <div class="page" id="page-tally">
   <div class="tally-wrap">
@@ -1730,6 +1737,7 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
       <div class="trow"><span class="tlbl">GPay Received</span><span class="tval" id="t_gpay">₹0</span></div>
       <div class="trow"><span class="tlbl">Paytm Received</span><span class="tval" id="t_paytm">₹0</span></div>
       <div class="trow"><span class="tlbl">Cash Received</span><span class="tval" id="t_cash">₹0</span></div>
+      <div class="trow"><span class="tlbl">Paid to Owner's UPI</span><span class="tval" id="t_ownerupi">₹0</span></div><!-- MF_PUMPNOTES_V1 -->
       <div class="trow"><span class="tlbl">Credit Customers</span><span class="tval" style="color:var(--diesel)" id="t_credit">₹0</span></div>
       <div class="trow" style="border-top:1px solid var(--border2);padding-top:5px"><span class="tlbl" style="color:var(--red)">− Testing MSD</span><span class="tval" style="color:var(--red)" id="t_tmsd">₹0</span></div>
       <div class="trow"><span class="tlbl" style="color:var(--red)">− Testing HSD</span><span class="tval" style="color:var(--red)" id="t_thsd">₹0</span></div>
@@ -4422,7 +4430,9 @@ function _draftFromRecord(r){
   if(m.oil_prev!=null)f.oil_prev=m.oil_prev; if(m.oil_cur!=null)f.oil_cur=m.oil_cur;
   var cn=m.cash_notes||{}; _CASH_D.forEach(function(d){ if(cn['n'+d])f['cash_n'+d]=cn['n'+d]; }); if(cn.coins)f.cash_coins=cn.coins;
   f.notes=r.notes||''; f.shiftTag=r.tag||'';
-  var credits=ledger.filter(function(e){return e.shiftId===r.id&&(e.amount||0)>0;})
+  var _noted={};   // MF_PUMPNOTES_V1
+  _pnPump(r).forEach(function(x){ if(x.l!=null)_noted[String(x.l)]=1; });
+  var credits=ledger.filter(function(e){return e.shiftId===r.id&&(e.amount||0)>0&&!_noted[String(e.id)];})
     .map(function(e){return {name:e.customer,isNew:false,fuel:e.fuel||'',amt:e.amount};});
   var byRef={}; (typeof _shiftPays==='function'?_shiftPays(r):[]).forEach(function(p){
     var k=p.ref||p.id; (byRef[k]=byRef[k]||{name:p.customer,isNew:false,amt:0}).amt=_r2(byRef[k].amt+(+p.amount||0)); });
@@ -4443,6 +4453,7 @@ function editShiftInForm(id){
       return !stock.some(function(x){return String(x.id)===String(s.id);}); }).map(function(s){return s.name||'an item';}));
   if(_gone.length&&!confirm(id+' sold '+_gone.join(', ')+', which is no longer in your list. If you edit and save, that sale drops out of the shift.\n\nEdit anyway?'))return;
   _saveDraftNow();
+  _pnFollowLedger(r);   // MF_PUMPNOTES_V1
   var d=_draftFromRecord(r);
   _editingShiftId=id;
   showPage('entry');
@@ -4674,6 +4685,7 @@ function _saCommit(date,sh){
 }
 const PAGE_LABELS={
   dashboard:'🏠 DASHBOARD',
+  pump:'💳 PUMP NOTES',   // MF_PUMPNOTES_V1
   entry:'📋 SHIFT ENTRY',tally:'⚖ TALLY',stock:'📦 OIL STOCK',
   history:'🗂 HISTORY',report:'📈 REPORTS',ledger:'📒 CREDIT LEDGER',
   oilreg:'🧾 OIL REGISTER',fuelload:'⛽ FUEL LOADS',dip:'📏 DIP & VARIATION',
@@ -4703,6 +4715,7 @@ function showPage(p){
   if(p==='entry'&&typeof mfOnEntryShown==='function')mfOnEntryShown();
   if(p==='entry'&&typeof renderPackStockHint==='function')setTimeout(renderPackStockHint,0);
   if(p==='tally')updateTally();
+  if(p==='pump')renderPump();   // MF_PUMPNOTES_V1
   if(p==='history')renderHistory();
   if(p==='stock')renderMasterStock();
   if(p==='ledger')renderLedger();
@@ -5596,6 +5609,7 @@ function computeAlerts(){
     alerts.push({type:'info',icon:'📉',title:`${lowStock.length} item${lowStock.length>1?'s':''} running low`,desc:lowStock.slice(0,3).map(x=>{const c=_stockCover(x);return `${x.name} (${x.qty}${c.days!=null?' ≈'+Math.floor(c.days)+'d':''})`;}).join(', ')+(lowStock.length>3?'…':''),action:'STOCK',page:'stock'});
   }
 
+  alerts.push(..._pumpAlerts());   // MF_PUMPNOTES_V1
   // Fuel load dues
   try{
     const loads = JSON.parse(localStorage.getItem('fuelLoads')||'[]');
@@ -6241,6 +6255,8 @@ function openSaveConfirm(c, meterIssues){
     <div class="sc-sum-row"><span class="sc-sum-lbl">MSD Dispensed</span><span class="sc-sum-val">${c.msdT.toFixed(3)} L · ${fmt(c.msdV)}</span></div>
     <div class="sc-sum-row"><span class="sc-sum-lbl">HSD Dispensed</span><span class="sc-sum-val">${c.hsdT.toFixed(3)} L · ${fmt(c.hsdV)}</span></div>
     <div class="sc-sum-row"><span class="sc-sum-lbl">Collections (GPay+Paytm+Cash)</span><span class="sc-sum-val">${fmt(c.gpay+c.paytm+c.cash)}</span></div>
+    ${c.ownerUpi?`<div class="sc-sum-row"><span class="sc-sum-lbl">Paid to owner's UPI</span><span class="sc-sum-val">${fmt(c.ownerUpi)}</span></div>`:''}
+    ${c.upiWaiting?`<div class="sc-sum-row"><span class="sc-sum-lbl">Waiting for the owner, not counted</span><span class="sc-sum-val">${fmt(c.upiWaiting)}</span></div>`:''}
     <div class="sc-sum-row"><span class="sc-sum-lbl">Credit Given</span><span class="sc-sum-val">${fmt(c.credit)}</span></div>
     <div class="sc-sum-row"><span class="sc-sum-lbl">Credit Back</span><span class="sc-sum-val">${fmt(c.credBack)}</span></div>
     <div class="sc-sum-row"><span class="sc-sum-lbl">Expenses</span><span class="sc-sum-val">${fmt(c.exp)}</span></div>
@@ -6512,11 +6528,12 @@ function calc(){
   document.getElementById('total_exp').textContent=fmt(exp+v('e_handover'));
   let credit=0;
   document.querySelectorAll('.cred-amt').forEach(el=>credit+=parseFloat(el.value)||0);
-  document.getElementById('total_credit').textContent=fmt(credit);
+  const _pn=_pnTotals(_curSlotId()); _pnDrawForm(_pn);   // MF_PUMPNOTES_V1
+  document.getElementById('total_credit').textContent=fmt(credit+_pn.credit);
   let credBack=0;
   document.querySelectorAll('.credback-amt').forEach(el=>credBack+=parseFloat(el.value)||0);
   document.getElementById('total_credback').textContent=fmt(credBack);
-  document.getElementById('total_coll').textContent=fmt(gpay+paytm+cash);
+  document.getElementById('total_coll').textContent=fmt(gpay+paytm+cash+_pn.upi);
   let stRev=0;
   document.querySelectorAll('.ss-qty').forEach(el=>{
     const qty=parseFloat(el.value)||0;
@@ -7119,11 +7136,13 @@ function getCalcVals(){
   // P&L can never mistake it for an operating cost — which is what happened
   // when it was entered under "Other": ₹5–10k of profit disappeared per shift.
   const handover=v('e_handover');
-  const leftTotal=gpay+paytm+cash+credit+exp+handover;
+  const _pn=_pnTotals(_curSlotId()), ownerUpi=_pn.upi;   // MF_PUMPNOTES_V1
+  credit+=_pn.credit;
+  const leftTotal=gpay+paytm+cash+ownerUpi+credit+exp+handover;
   const rightTotal=msdV+hsdV+pv+ov+stRev+credBack;
   const _lastClose=_lastLooseClose();
   const bottlesOpened=looseAdded.bottles;
-  return {msdT,hsdT,msdV,hsdV,ps,os,pv,ov,stRev,gpay,paytm,cash,exp,handover,credit,credBack,leftTotal,rightTotal,extraPackSold,
+  return {msdT,hsdT,msdV,hsdV,ps,os,pv,ov,stRev,gpay,paytm,cash,ownerUpi,upiWaiting:_pn.waiting,exp,handover,credit,credBack,leftTotal,rightTotal,extraPackSold,
     bottlesOpened, looseOpened:looseAdded.items, looseCost:looseAdded.cost,
     packUnits:_pack40Added().units,   // MF_TANK_PACK_V1
     testMSDL:_tf.msdL,testHSDL:_tf.hsdL,
@@ -7134,7 +7153,7 @@ function getCalcVals(){
 function updateTally(){
   calc();const c=getCalcVals();
   const td=(id,val)=>{const e=document.getElementById(id);if(e)e.textContent=val};
-  td('t_gpay',fmt(c.gpay));td('t_paytm',fmt(c.paytm));td('t_cash',fmt(c.cash));
+  td('t_gpay',fmt(c.gpay));td('t_paytm',fmt(c.paytm));td('t_cash',fmt(c.cash));td('t_ownerupi',fmt(c.ownerUpi));
   td('t_credit',fmt(c.credit));
   td('t_tmsd',fmt(c.etmsd));td('t_thsd',fmt(c.ethsd));td('t_toil',fmt(c.etoil||0));td('t_items',fmt(c.eitems));
   td('t_tea',fmt(c.etea));td('t_chit',fmt(c.echit));td('t_other',fmt(c.eother));
@@ -7163,6 +7182,8 @@ function saveShift(){
   // MF_BUGFIX_V1
   const _rp=_custRowProblems();
   if(_rp.length){ alert('Not saved yet:\n\n• '+_rp.join('\n• ')); return; }
+  const _tw=_pnTwice();   // MF_PUMPNOTES_V1
+  if(_tw.length&&!confirm('Noted at the pump AND typed in the form:\n\n• '+_tw.join('\n• ')+'\n\nIf it is the same fill, press Cancel and clear the typed row.\nOK = they are separate fills, bill both.'))return;
   if(_editingShiftId&&_curSlotId()!==_editingShiftId&&records.some(r=>r.id===_editingShiftId)){
     alert('Not saved: you are editing '+_editingShiftId+' but the form is on '+_curSlotId()+'. Put the date and shift back, or cancel the edit.'); return; }
   const c=getCalcVals();
@@ -7184,6 +7205,7 @@ function saveShift(){
 }
 
 function _doSaveShift(){
+  _pnFollowLedger(records.find(r=>r.id===_curSlotId()));   // MF_PUMPNOTES_V1
   calc();const c=getCalcVals();
   // A shift id is date+shift, so saving the same shift twice used to deduct
   // stock twice and push duplicate ledger rows. Side effects run once only.
@@ -7212,7 +7234,7 @@ function _doSaveShift(){
   const _isResave=false;   // the old entry's effects were undone above
   // Line-level detail of what was sold off the counter. Stored on the shift so
   // COGS can be costed against real purchase prices instead of a blanket ratio.
-  const _stockSold=[]; let _psTaken=null;
+  const _stockSold=[]; let _psTaken=null, _pump=[];
   document.querySelectorAll('.ss-qty').forEach(el=>{
     const qty=parseFloat(el.value)||0;
     if(qty>0){
@@ -7289,6 +7311,7 @@ function _doSaveShift(){
         amount:_r2(amt),paidBack:0,shiftId:_shiftIdStr});
     }
   });
+  _pump=_pnIntoShift(_shiftIdStr,shiftDate,shift);   // MF_PUMPNOTES_V1
   // Auto-apply credit payments back to ledger
   document.querySelectorAll('#credback_list .cred-row-3').forEach(row=>{
     const sel=row.querySelector('.credback-name-sel');
@@ -7350,7 +7373,7 @@ function _doSaveShift(){
     pv:_r2(c.pv),ov:_r2(c.ov),stRev:_r2(c.stRev),
     rightTotal:_r2(c.rightTotal),leftTotal:_r2(c.leftTotal),
     gpay:_r2(c.gpay),paytm:_r2(c.paytm),cash:_r2(c.cash),
-    exp:_r2(c.exp),handover:_r2(c.handover||0),
+    exp:_r2(c.exp),handover:_r2(c.handover||0),ownerUpi:_r2(c.ownerUpi||0),
     credit:_r2(c.credit),credBack:_r2(c.credBack),bal:_r2(c.bal),
     extraPackSold:c.extraPackSold||{},
     stockSold:_stockSold,
@@ -7365,6 +7388,7 @@ function _doSaveShift(){
             // Not columns on shift_records: without riding here they never
             // left this device and the next sync wiped them everywhere.
             ps:c.ps||0, ps_taken:_psTaken, os:c.os||0, handover:_r2(c.handover||0), looseOpened:c.looseOpened||[],
+            ownerUpi:_r2(c.ownerUpi||0), pump:_pump,   // MF_PUMPNOTES_V1
             // MF_TANK_PACK_V1: 40 ml counter readings, so the next shift can
             // carry the closing forward and History can show units opened.
             pack_prev:_vn('pack_prev'), pack_cur:_vn('pack_cur'), pack_units:c.packUnits||0,
@@ -8113,7 +8137,7 @@ function _plCore(recs, from, to){
 // Fields that are not shift_records columns ride in `meters` (jsonb).
 function _recFromMeters(o){
   if(o&&o.meters){
-    ['ps','os','handover','looseOpened'].forEach(function(k){
+    ['ps','os','handover','looseOpened','ownerUpi'].forEach(function(k){
       if(o[k]==null&&o.meters[k]!=null)o[k]=o.meters[k];
     });
   }
@@ -8528,6 +8552,7 @@ function renderPLWorkings(from,to,recs,P,X){
   var n7=tbl(['','₹'],[
       tr(['<b>Cash tally across '+n+' shifts</b>',''],'wk-tot'),
       tr(['Collected — cash + GPay + Paytm',fmt(S('cash')+S('gpay')+S('paytm'))]),
+      S('ownerUpi')?tr(['+ paid to the owner\'s UPI',fmt(S('ownerUpi'))]):'',   // MF_PUMPNOTES_V1
       tr(['+ credit given',fmt(S('credit'))]),
       tr(['+ expenses paid from the drawer',fmt(S('exp'))]),
       tr(['+ cash handed over',fmt(P.handoverTotal)]),
@@ -8743,6 +8768,7 @@ function _stmtTransactions(from,to){
     }
     if((r.exp||0)-hs>0.5) push({dr:(r.exp||0)-hs,desc:'Shift expenses',sub:'heads not recorded on this shift'});
     if((r.handover||0)>0) push({dr:r.handover,desc:'Cash handed over',sub:'taken out of the drawer during the shift'});
+    if((r.ownerUpi||0)>0) push({dr:r.ownerUpi,desc:'Paid to the owner\'s UPI',sub:'customers paid the owner directly, so it is not in the station\'s collections'});   // MF_PUMPNOTES_V1
     if((r.bal||0)<-0.5) push({dr:-r.bal,desc:'Cash SHORT',sub:'counted less than the records say should be there',warn:true});
     if((r.bal||0)>0.5)  push({cr:r.bal,desc:'Cash excess',sub:'counted more than recorded — check for a missed entry',warn:true});
     // Header + closing line for the shift
@@ -9059,7 +9085,7 @@ function renderStatement(){
     var mm=function(r,k){var m=r.meters||{};return (m[k+'_prev']!=null&&(m[k+'_prev']||m[k+'_cur']))?_sL(m[k+'_prev'],3)+'<br>'+_sL(m[k+'_cur'],3):'—';};
     var tot={mL:0,hL:0,s:0,c:0,cr:0,e:0,b:0};
     var body=sr.map(function(r){
-      var sales=_recRevenue(r), coll=(r.cash||0)+(r.gpay||0)+(r.paytm||0);
+      var sales=_recRevenue(r), coll=(r.cash||0)+(r.gpay||0)+(r.paytm||0)+(r.ownerUpi||0);
       tot.mL+=r.msdT||0; tot.hL+=r.hsdT||0; tot.s+=sales; tot.c+=coll; tot.cr+=r.credit||0; tot.e+=r.exp||0; tot.b+=r.bal||0;
       return '<tr><td>'+_sD(r.date)+'</td><td>'+(r.shift==='night'?'N':'M')+'</td><td class="n">'+mm(r,'msd1')+'</td><td class="n">'+mm(r,'msd2')+'</td><td class="n">'+_sL(r.msdT,3)+'</td>'+
         '<td class="n">'+mm(r,'hsd1')+'</td><td class="n">'+mm(r,'hsd2')+'</td><td class="n">'+_sL(r.hsdT,3)+'</td>'+
@@ -9648,7 +9674,7 @@ RV_BUILD.table=function(from,to,recs,opt){
   var calc=function(rs,lo,hi,shift){
     var P=_plCore(rs,lo,hi), X=_plExtras(lo,hi,P,shift);
     var L=(P.soldMSDL||0)+(P.soldHSDL||0), net=P.fuelUncosted?null:X.netFinal;
-    var cash=_rvSum(rs,function(r){return r.cash;}), dig=_rvSum(rs,function(r){return (r.gpay||0)+(r.paytm||0);});
+    var cash=_rvSum(rs,function(r){return r.cash;}), dig=_rvSum(rs,function(r){return (r.gpay||0)+(r.paytm||0)+(r.ownerUpi||0);});
     var bal=_rvSum(rs,function(r){return r.bal;});
     return {P:P,L:L,net:net,cash:cash,dig:dig,bal:bal,cr:_rvSum(rs,function(r){return r.credit;})};
   };
@@ -9685,7 +9711,7 @@ RV_BUILD.table=function(from,to,recs,opt){
     note:'Net profit is on the same basis as the NET PROFIT card'+(X0.includeWages?' (wages deducted)':' (wages not deducted)')+
       '. Litres are sold litres — testing poured back into the tank is left out. Each shift is costed at the average cost of the fuel in the tank when it was sold.',
     tbl:{cols:[{h:g==='shift'?'Shift':(g==='month'?'Month':'Day'),t:'t'},{h:'Shifts',t:'n'},{h:'Petrol L',t:'L'},{h:'Diesel L',t:'L'},
-      {h:'Revenue',t:'m'},{h:'Net profit',t:'m'},{h:'Profit / L',t:'m2'},{h:'Expenses',t:'m'},{h:'Cash',t:'m'},{h:'GPay + Paytm',t:'m'},
+      {h:'Revenue',t:'m'},{h:'Net profit',t:'m'},{h:'Profit / L',t:'m2'},{h:'Expenses',t:'m'},{h:'Cash',t:'m'},{h:'GPay + Paytm + owner’s UPI',t:'m'},
       {h:'Digital',t:'p'},{h:'Credit given',t:'m'},{h:'Short / excess',t:'m'}],
       rows:rows, foot:row('Total',T,recs.length), empty:'No shifts in this period.'}}]};
 };
@@ -11305,6 +11331,7 @@ function viewShiftDetail(id){
     ['GPay','₹'+Math.round(r.gpay||0).toLocaleString('en-IN')],
     ['Paytm','₹'+Math.round(r.paytm||0).toLocaleString('en-IN')],
     ['Cash','₹'+Math.round(r.cash||0).toLocaleString('en-IN')],
+    ...(r.ownerUpi?[['Paid to owner\'s UPI','₹'+Math.round(r.ownerUpi).toLocaleString('en-IN')]]:[]),   // MF_PUMPNOTES_V1
     ['Total Expenses','₹'+Math.round(r.exp||0).toLocaleString('en-IN')],
     ['Credit Customers','₹'+Math.round(r.credit||0).toLocaleString('en-IN')],
     ['RIGHT (Expected)','₹'+Math.round(r.rightTotal).toLocaleString('en-IN')],
@@ -14551,6 +14578,7 @@ function importData(event){
         if(data.staffPayments) localStorage.setItem('staffPayments',JSON.stringify(data.staffPayments));
         if(data.ownerDrawings) localStorage.setItem('ownerDrawings',JSON.stringify(data.ownerDrawings));
         if(data.notes) localStorage.setItem('mfNotes',JSON.stringify(data.notes));
+        if(data.pumpNotes) localStorage.setItem('pumpNotes',JSON.stringify(data.pumpNotes));
         if(data.activityLogLocal) localStorage.setItem('activityLogLocal',JSON.stringify(data.activityLogLocal));
         overlay.remove();
         showToast('✓ Data imported successfully! Reloading...');
@@ -14684,6 +14712,7 @@ function exportPDF(){
               <tr><td style="color:#666;padding:2px 0">GPay</td><td style="text-align:right;font-weight:600">${fmtR(r.gpay||0)}</td></tr>
               <tr><td style="color:#666;padding:2px 0">Paytm</td><td style="text-align:right;font-weight:600">${fmtR(r.paytm||0)}</td></tr>
               <tr><td style="color:#666;padding:2px 0">Cash</td><td style="text-align:right;font-weight:600">${fmtR(r.cash||0)}</td></tr>
+              ${r.ownerUpi?`<tr><td style="color:#666;padding:2px 0">Paid to owner's UPI</td><td style="text-align:right;font-weight:600">${fmtR(r.ownerUpi)}</td></tr>`:''}
               <tr><td style="color:#666;padding:2px 0">Credit Customers</td><td style="text-align:right;font-weight:600">${fmtR(r.credit||0)}</td></tr>
               <tr style="color:#c62828"><td style="padding:2px 0">Expenses</td><td style="text-align:right;font-weight:600">− ${fmtR(r.exp||0)}</td></tr>
               <tr style="border-top:2px solid #333"><td style="font-weight:800;padding:4px 0">TOTAL LEFT</td><td style="text-align:right;font-weight:800;color:#4da6ff">${fmtR(r.leftTotal)}</td></tr>
@@ -16883,6 +16912,364 @@ async function sbLoadNotes(){
   if(document.querySelector('#page-notes.active'))renderNotes();
 }
 
+// ═══════════════════════════════════════════════════════════════════
+// MF_PUMPNOTES_V1 — fuel given without cash, noted when it happens
+//
+// Two kinds: 'credit', and 'owner_upi' (the customer paid an owner's own UPI).
+// A note belongs to a shift. The shift form counts the notes of its shift, and
+// saving the shift turns each credit note into the customer's bill.
+//   - A payment to an owner counts only once an owner confirms it. The server
+//     decides that too (db/023_pump_notes.sql).
+//   - The saved shift keeps a copy of the notes it counted in meters.pump
+//     (n = note id, l = ledger id), so it can always be opened and re-saved.
+//   - A note that comes in after its shift was saved is put into that shift by
+//     a person's tap, never by a sync: two phones could both do it.
+// ═══════════════════════════════════════════════════════════════════
+var pumpNotes=[];
+try{ pumpNotes=JSON.parse(localStorage.getItem('pumpNotes')||'[]')||[]; }catch(e){}
+// Until the server is known to have the table nothing can be noted: a row it
+// cannot store would wait in the outbox and in the end be given up on.
+var MF_PUMP_OK=localStorage.getItem('mf_pump_ok')==='1';
+var MF_PUMP_DAYS=21;      // how far back phones re-read notes (saved shifts keep their own copy)
+var _pnDraft=null, _pnFormSig=null;
+
+// Notes are written from the staff logins. An owner only confirms payments made to them.
+function _pnCanNote(){ return MF_PUMP_OK&&!!_currentUser&&!_isOwner; }
+
+function _pnSaveLS(){ localStorage.setItem('pumpNotes',JSON.stringify(pumpNotes)); }
+function _pnSlot(n){ return mfSlotId({date:n.date,shift:n.shift}); }
+function _pnRec(n){ var id=_pnSlot(n); return records.find(function(r){return r.id===id;})||null; }
+function _pnCounts(n){ return n.kind==='credit'||n.status==='confirmed'; }
+function _pnPump(rec){ return (rec&&rec.meters&&Array.isArray(rec.meters.pump))?rec.meters.pump:[]; }
+function _pnInShift(n){ return _pnPump(_pnRec(n)).some(function(x){return String(x.n)===String(n.id);}); }
+function _pnLate(n){ return _pnCounts(n)&&!!_pnRec(n)&&!_pnInShift(n); }
+function _pnWho(n){ return n.customer||'Walk-in customer'; }
+function _pnFuel(f){ return f==='MSD'?'Petrol':(f==='HSD'?'Diesel':'Oil / other'); }
+function _pnTime(iso){ var d=new Date(iso); return isNaN(d)?'':d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}); }
+// Later than any copy already out there, even if this phone's clock runs behind.
+function _pnTouch(n){ n.updatedAt=new Date(Math.max(Date.now(),(Date.parse(n.updatedAt)||0)+1)).toISOString(); return n; }
+// The notes of a shift: those on this phone, and those only the saved shift remembers.
+function _pnOf(slot){
+  var have={}, out=(pumpNotes||[]).filter(function(n){ if(_pnSlot(n)!==slot)return false; have[String(n.id)]=1; return true; });
+  var rec=records.find(function(r){return r.id===slot;});
+  _pnPump(rec).forEach(function(x){
+    if(have[String(x.n)]||_tombHas('pump_notes',x.n))return;
+    out.push({id:x.n,date:rec.date,shift:rec.shift,at:x.at,kind:x.k,customer:x.c||'',fuel:x.f||'Other',amount:+x.a||0,
+              staffName:x.s||'',status:x.k==='owner_upi'?'confirmed':'',old:true});
+  });
+  return out.sort(function(a,b){return String(a.at||'').localeCompare(String(b.at||''));});
+}
+function _pnTotals(slot){
+  var t={credit:0,upi:0,waiting:0,list:[]};
+  if(typeof records==='undefined'||!slot)return t;
+  t.list=_pnOf(slot);
+  t.list.forEach(function(n){
+    if(n.kind==='credit')t.credit+=+n.amount||0;
+    else if(n.status==='confirmed')t.upi+=+n.amount||0;
+    else if(n.status==='waiting')t.waiting+=+n.amount||0;
+  });
+  t.credit=_r2(t.credit); t.upi=_r2(t.upi); t.waiting=_r2(t.waiting);
+  return t;
+}
+
+// ── saving a shift ──
+// A bill may have been corrected or renamed in the ledger since. The ledger
+// is right, so the note follows it before the shift is worked out again.
+function _pnFollowLedger(rec){
+  if(!rec)return;
+  _pnPump(rec).slice().forEach(function(x){
+    if(x.l==null)return;
+    var e=ledger.find(function(y){return String(y.id)===String(x.l);}), n=pumpNotes.find(function(y){return String(y.id)===String(x.n);});
+    if(!e)return;      // the note still says fuel was given; only REMOVE on the note undoes it
+    if(e.customer!==x.c||Math.abs((+e.amount||0)-(+x.a||0))>0.004){
+      x.c=e.customer; x.a=e.amount;
+      if(n){ n.customer=e.customer; n.amount=e.amount; _pnTouch(n); _pnSaveLS(); sbSavePumpNote(n); }
+    }
+  });
+}
+function _pnBill(n,date,sh,slot){
+  var e={id:_newId(),date:date,customer:n.customer,shift:sh,fuel:n.fuel,amount:_r2(+n.amount||0),paidBack:0,shiftId:slot,
+         notes:'Noted at the pump'+(n.at?' '+_pnTime(n.at):'')+(n.staffName?' by '+n.staffName:'')};
+  ledger.push(e);
+  return e;
+}
+function _pnCopy(n,ledgerId){ return {n:n.id,l:ledgerId==null?null:ledgerId,k:n.kind,c:n.customer||'',f:n.fuel,a:_r2(+n.amount||0),at:n.at,s:n.staffName||''}; }
+function _pnIntoShift(slot,date,sh){
+  return _pnOf(slot).filter(_pnCounts).map(function(n){ return _pnCopy(n,n.kind==='credit'?_pnBill(n,date,sh,slot).id:null); });
+}
+// The same fill typed by hand as well as noted would be billed twice.
+function _pnTwice(){
+  var by=_shiftCreditByCustomer(), out=[];
+  _pnTotals(_curSlotId()).list.forEach(function(n){
+    if(n.kind!=='credit'||!by[n.customer])return;
+    by[n.customer].rows.forEach(function(r){
+      if(Math.abs((parseFloat((r.querySelector('.cred-amt')||{}).value)||0)-n.amount)<0.01)out.push(n.customer+' '+fmt(n.amount)); });
+  });
+  return out;
+}
+
+// ── a shift that is already saved ──
+function _pnRecChanged(rec,by){
+  rec.leftTotal=_r2((rec.leftTotal||0)+by); rec.bal=_r2((rec.bal||0)+by);
+  rec.savedAt=new Date(Math.max(Date.now(),(Date.parse(rec.savedAt)||0)+1)).toISOString();
+  localStorage.setItem('fuelRecords',JSON.stringify(records));
+  if(_currentUser)sbSaveRecord(rec).catch(console.error);
+}
+function _pnPutIn(n){
+  var rec=_pnRec(n); if(!rec||!_pnLate(n))return false;
+  if(_isLocked(rec)){ showToast('🔒 '+rec.id+' is locked. An owner must unlock it first.'); return false; }
+  if(n.kind==='credit'&&ledger.some(function(e){return e.shiftId===rec.id&&e.customer===n.customer&&Math.abs((e.amount||0)-n.amount)<0.01;})&&
+     !confirm(rec.id+' already has '+fmt(n.amount)+' for '+n.customer+'.\n\nIs this a second fill? OK adds it as well.'))return false;
+  if(!rec.meters)rec.meters={};
+  if(!Array.isArray(rec.meters.pump))rec.meters.pump=[];
+  if(n.kind==='credit'){
+    var e=_pnBill(n,rec.date,rec.shift,rec.id);
+    rec.meters.pump.push(_pnCopy(n,e.id)); rec.credit=_r2((rec.credit||0)+n.amount);
+    _settleWithAdvance(n.customer); saveLedger(); refreshCreditSelects(); refreshCredBackSelects();
+  } else {
+    rec.meters.pump.push(_pnCopy(n,null)); rec.ownerUpi=rec.meters.ownerUpi=_r2((rec.ownerUpi||0)+n.amount);
+  }
+  _pnRecChanged(rec,n.amount);
+  logActivity('pump_note_in','shift',rec.id,_pnWho(n)+' '+fmt(n.amount)+' added to the saved shift');
+  return true;
+}
+function _pnTakeOut(n){      // true when the shift no longer counts it
+  var rec=_pnRec(n); if(!rec||!_pnInShift(n))return true;
+  if(_isLocked(rec)){ showToast('🔒 '+rec.id+' is locked. An owner must unlock it first.'); return false; }
+  var x=_pnPump(rec).find(function(y){return String(y.n)===String(n.id);}), amt=_r2(+x.a||0);
+  if(x.k==='credit'){
+    var e=ledger.find(function(y){return String(y.id)===String(x.l);});
+    if(e){
+      if(_r2((e.paidBack||0)-_advSettled(e))>0.005){ alert(e.customer+' has already paid '+fmt(e.paidBack)+' on this bill, so it stays. Correct it in the Credit Ledger.'); return false; }
+      amt=_r2(+e.amount||0);
+      _undoAdvanceOn(e);
+      ledger=ledger.filter(function(y){return y!==e;});
+      if(_currentUser)sbDeleteLedgerEntry(e.id).catch(console.error);
+      saveLedger(); refreshCreditSelects(); refreshCredBackSelects();
+    }
+    rec.credit=_r2((rec.credit||0)-amt);
+  } else rec.ownerUpi=rec.meters.ownerUpi=_r2((rec.ownerUpi||0)-amt);
+  rec.meters.pump.splice(rec.meters.pump.indexOf(x),1);
+  _pnRecChanged(rec,-amt);
+  logActivity('pump_note_out','shift',rec.id,_pnWho(n)+' '+fmt(amt)+' taken out of the saved shift');
+  return true;
+}
+
+// ── what people tap ──
+function _pnFind(id){ return pumpNotes.find(function(n){return String(n.id)===String(id);}); }
+function _pnRemove(id){
+  pumpNotes=pumpNotes.filter(function(n){return String(n.id)!==String(id);}); _pnSaveLS();
+  if(_currentUser)sbDelete('pump_notes',id).catch(console.error);
+}
+function pnConfirm(id,yes){
+  var n=_pnFind(id); if(!n)return;
+  if(!_isOwner){ showToast('🔒 Only an owner can confirm this'); return; }
+  var rec=_pnRec(n);
+  if(rec&&_isLocked(rec)){ showToast('🔒 '+rec.id+' is locked. Unlock it in History first.'); return; }
+  if(!yes&&!_pnTakeOut(n))return;
+  n.status=yes?'confirmed':'refused'; n.confirmedBy=_currentUser.username; n.confirmedAt=new Date().toISOString();
+  _pnTouch(n); _pnSaveLS(); sbSavePumpNote(n);
+  logActivity(yes?'pump_note_ok':'pump_note_no','pump_note',n.id,_pnWho(n)+' '+fmt(n.amount)+(yes?' received by the owner':' not received by the owner'));
+  var put=yes&&_pnPutIn(n);
+  showToast(yes?('✓ '+fmt(n.amount)+' confirmed'+(put?' and added to the saved shift':'')):fmt(n.amount)+' marked as not received');
+  _pnRedraw();
+}
+function pnAdd(id){
+  var n=_pnFind(id); if(!n)return;
+  if(n.kind==='owner_upi'&&!_isOwner&&n.status!=='confirmed')return;
+  if(_pnPutIn(n))showToast('✓ Added to '+_pnSlot(n));
+  _pnRedraw();
+}
+function pnDelete(id){
+  var n=_pnFind(id); if(!n)return;
+  if(n.status==='confirmed'&&!_isOwner){ showToast('🔒 The owner has confirmed this. Only an owner can remove it.'); return; }
+  var inS=_pnInShift(n);
+  if(inS&&!_ledgerCanEdit()){ showToast('🔒 The shift is saved. Only an owner or manager can remove this.'); return; }
+  if(!confirm('Remove '+_pnWho(n)+' '+fmt(n.amount)+'?'+(inS?'\n\nIt is also taken out of the saved shift '+_pnSlot(n)+'.':'')))return;
+  if(!_pnTakeOut(n))return;
+  logActivity('pump_note_del','pump_note',n.id,_pnWho(n)+' '+fmt(n.amount)+' '+(n.kind==='credit'?'credit':'owner UPI')+' note removed');
+  _pnRemove(id); showToast('Note removed'); _pnRedraw();
+}
+
+// ── the note itself ──
+function _pnRegulars(){
+  var cut=_slotShiftDays(_isoLocal(),-60), by={};
+  ledger.forEach(function(e){ if((e.amount||0)>0&&e.date>=cut&&e.kind!=='adjust'&&e.fuel!=='ADJUST')by[e.customer]=(by[e.customer]||0)+1; });
+  pumpNotes.forEach(function(n){ if(n.kind==='credit'&&n.customer&&!_pnInShift(n))by[n.customer]=(by[n.customer]||0)+1; });
+  return Object.keys(by).sort(function(a,b){return by[b]-by[a]||_nameCmp(a,b);}).slice(0,8);
+}
+function pnOpen(kind){
+  if(!_pnCanNote())return;
+  var cur=mfSlotAt(), prev=mfPrevSlot(cur);
+  _pnDraft={kind:kind||'credit',customer:'',other:false,fuel:'',amount:'',staff:null,slot:cur,at:new Date().toISOString(),
+    // Around the change of shift, or while the last one is still open, a fill can belong to it.
+    slots:(!mfSlotSaved(prev)||new Date()-mfSlotEnd(prev)<3*3600*1000)?[cur,prev]:[cur], regs:_pnRegulars()};
+  var o=document.getElementById('pn_sheet');
+  if(!o){ o=document.createElement('div'); o.id='pn_sheet';
+    o.addEventListener('click',function(e){ if(e.target===o){ pnClose(); return; }
+      var b=e.target.closest('[data-k]'); if(b)_pnPick(b.dataset.k,b.dataset.v); });
+    o.addEventListener('input',function(e){ if(e.target.id==='pn_amt')_pnDraft.amount=e.target.value; if(e.target.id==='pn_name')_pnDraft.customer=e.target.value; _pnWarn(); });
+    document.body.appendChild(o); }
+  o.style.display='flex'; _pnDrawSheet();
+}
+function pnClose(){ var o=document.getElementById('pn_sheet'); if(o){ o.style.display='none'; o.innerHTML=''; } _pnDraft=null; }
+function _pnPick(k,val){
+  var d=_pnDraft; if(!d)return;
+  if(k==='close')return pnClose();
+  if(k==='save')return pnSave();
+  if(k==='kind'){ d.kind=val; if(val==='credit'&&!d.other&&d.regs.indexOf(d.customer)<0)d.customer=''; }
+  if(k==='cust'){ d.other=false; d.customer=(d.customer===val&&d.kind==='owner_upi')?'':val; }
+  if(k==='other'){ d.other=true; d.customer=''; }
+  if(k==='fuel')d.fuel=val;
+  if(k==='staff')d.staff=val;
+  if(k==='slot')d.slot=d.slots[+val];
+  _pnDrawSheet();
+  if(k==='other'){ var i=document.getElementById('pn_name'); if(i)i.focus(); }
+}
+function _pnDrawSheet(){
+  var d=_pnDraft, o=document.getElementById('pn_sheet'); if(!d||!o)return;
+  var b=function(k,val,label,on){ return '<button type="button" class="pn-b'+(on?' on':'')+'" data-k="'+k+'" data-v="'+_esc(val)+'" aria-pressed="'+(on?'true':'false')+'">'+_esc(label)+'</button>'; };
+  var staff=_saActiveStaff()||[], box=o.querySelector('.pn-sh'), top=box?box.scrollTop:0;
+  o.innerHTML='<div class="pn-sh" role="dialog" aria-label="Fuel given, no cash taken"><div class="pn-top"><div><div class="pn-h">Fuel given, no cash taken</div>'+
+    '<div class="pn-m">Note it before the vehicle leaves</div></div><button type="button" class="pn-x" data-k="close" aria-label="Close">✕</button></div>'+
+    '<div class="pn-2">'+b('kind','credit','On credit',d.kind==='credit')+b('kind','owner_upi','Paid to owner\'s UPI',d.kind==='owner_upi')+'</div>'+
+    '<div class="pn-l">Who took it'+(d.kind==='owner_upi'?' (leave empty for a walk-in)':'')+'</div><div class="pn-c">'+
+      d.regs.map(function(n){return b('cust',n,n,!d.other&&d.customer===n);}).join('')+b('other','','Someone else',d.other)+'</div>'+
+    (d.other?'<input type="text" id="pn_name" list="pn_names" autocomplete="off" placeholder="Type the name" value="'+_esc(d.customer)+'"><datalist id="pn_names">'+
+      _allCustomerNames().map(function(n){return '<option value="'+_esc(n)+'">';}).join('')+'</datalist>':'')+
+    '<div class="pn-l">Fuel</div><div class="pn-c">'+b('fuel','MSD','Petrol',d.fuel==='MSD')+b('fuel','HSD','Diesel',d.fuel==='HSD')+b('fuel','Other','Oil / other',d.fuel==='Other')+'</div>'+
+    '<label class="pn-l" for="pn_amt">Amount (₹)</label><input type="number" id="pn_amt" inputmode="decimal" min="0" step="0.01" placeholder="0" value="'+_esc(String(d.amount))+'">'+
+    (staff.length?'<div class="pn-l">Who filled it</div><div class="pn-c">'+staff.map(function(s){return b('staff',String(s.id),s.name,String(d.staff)===String(s.id));}).join('')+'</div>':'')+
+    (d.slots.length>1?'<div class="pn-l">Which shift</div><div class="pn-c">'+d.slots.map(function(s,i){
+      return b('slot',String(i),(i?'Last shift':'This shift')+' · '+mfSlotLabel(s),d.slot===s);}).join('')+'</div>':'')+
+    '<div id="pn_warn" class="pn-w"></div><button type="button" class="save-btn pn-save" data-k="save">SAVE NOTE</button></div>';
+  o.querySelector('.pn-sh').scrollTop=top; _pnWarn();
+}
+function _pnWarn(){
+  var d=_pnDraft, el=document.getElementById('pn_warn'); if(!d||!el)return;
+  el.textContent='';
+  if(d.kind!=='credit'||!d.customer)return;
+  var open=pumpNotes.reduce(function(s,n){return s+((n.kind==='credit'&&n.customer===d.customer&&!_pnInShift(n))?n.amount:0);},0);
+  var st=_custLimitState(d.customer,_r2(open+(parseFloat(d.amount)||0)));
+  if(st&&(st.over||st.late))el.textContent='⚠ '+d.customer+': '+_custLimitMsg(d.customer,st);
+}
+function pnSave(){
+  var d=_pnDraft; if(!d)return;
+  var amt=_r2(parseFloat(d.amount)||0), name=_clean(String(d.customer||'').trim().replace(/\s+/g,' '));
+  if(d.kind==='credit'&&!name){ showToast('Pick who took the fuel'); return; }
+  if(!d.fuel){ showToast('Pick petrol, diesel or oil'); return; }
+  if(!(amt>0)){ showToast('Type the amount'); return; }
+  if(!d.staff&&(_saActiveStaff()||[]).length){ showToast('Pick who filled it'); return; }
+  if(d.other&&name){
+    var same=_allCustomerNames().find(function(x){return x.toLowerCase()===name.toLowerCase();});
+    if(same)name=same;
+    else { var s=_similarCustomer(name);
+      if(s&&confirm('"'+name+'" looks like existing customer "'+s+'".\n\nOK = it is '+s+'\nCancel = a new customer "'+name+'"'))name=s; }
+  }
+  var st=staffList.find(function(x){return String(x.id)===String(d.staff);});
+  var n=_pnTouch({id:_newId(),at:d.at,date:d.slot.date,shift:d.slot.shift,kind:d.kind,customer:name,fuel:d.fuel,amount:amt,
+    staffId:st?st.id:null,staffName:st?st.name:'',status:d.kind==='owner_upi'?'waiting':'',
+    createdBy:_currentUser?_currentUser.username:'',createdAt:new Date().toISOString()});
+  pumpNotes.push(n); _pnSaveLS(); sbSavePumpNote(n);
+  logActivity('pump_note','pump_note',n.id,_pnWho(n)+' '+fmt(amt)+' '+_pnFuel(n.fuel)+(n.kind==='credit'?' on credit':' to the owner\'s UPI')+(n.staffName?' by '+n.staffName:''));
+  pnClose();
+  var saved=_pnRec(n), put=_pnLate(n)&&_pnPutIn(n);
+  showToast('✓ Noted: '+_pnWho(n)+' '+fmt(amt)+(put?', added to the saved shift':(n.status==='waiting'?', waiting for the owner':(saved?', not in the saved shift yet':''))));
+  _pnRedraw();
+}
+
+// ── drawing ──
+function _pnRow(n,acts){
+  var st=n.kind==='credit'?'on credit':'owner\'s UPI';
+  var tag=n.kind!=='owner_upi'?'':(n.status==='confirmed'?' · <span class="pn-ok">owner confirmed</span>':(n.status==='refused'?' · <span class="pn-no">owner did not receive it</span>':' · <span class="pn-wt">waiting for owner</span>'));
+  var a='';
+  if(acts&&!n.old){
+    var id=_esc(String(n.id));
+    if(n.kind==='owner_upi'&&_isOwner&&n.status!=='confirmed')a+='<button type="button" class="pn-a on" onclick="pnConfirm(\''+id+'\',true)">RECEIVED</button>';
+    if(n.kind==='owner_upi'&&_isOwner&&n.status!=='refused')a+='<button type="button" class="pn-a" onclick="pnConfirm(\''+id+'\',false)">NOT RECEIVED</button>';
+    if(_pnLate(n))a+='<button type="button" class="pn-a on" onclick="pnAdd(\''+id+'\')">ADD TO SHIFT</button>';
+    if((n.status!=='confirmed'||_isOwner)&&(!_pnInShift(n)||_ledgerCanEdit()))a+='<button type="button" class="pn-a" onclick="pnDelete(\''+id+'\')">REMOVE</button>';
+  }
+  return '<div class="pn-r"><div class="pn-r1"><div>'+_esc(_pnWho(n))+'<div class="pn-t">'+_pnFuel(n.fuel)+' · '+st+(n.at?' · '+_pnTime(n.at):'')+(n.staffName?' · '+_esc(n.staffName):'')+tag+
+    (_pnLate(n)?' · <span class="pn-no">not in the saved shift</span>':'')+'</div></div><b'+(n.status==='refused'?' class="pn-off"':'')+'>'+fmt(n.amount)+'</b></div>'+(a?'<div class="pn-as">'+a+'</div>':'')+'</div>';
+}
+function _pnDrawForm(t){
+  var box=document.getElementById('pn_form'); if(!box)return;
+  var sig=JSON.stringify([_curSlotId(),_pnCanNote(),_isOwner,t.list.map(function(n){return [n.id,n.kind,n.customer,n.fuel,n.amount,n.staffName,n.status,_pnLate(n),_pnInShift(n)];})]);
+  if(sig===_pnFormSig)return; _pnFormSig=sig;
+  if(!_pnCanNote()&&!t.list.length){ box.style.display='none'; box.innerHTML=''; return; }
+  box.style.display='';
+  box.innerHTML='<div class="card-head">NOTED DURING THIS SHIFT</div>'+
+    (t.list.length?'<div class="pn-m">Counted in the tally. Do not type these again below.</div>'+t.list.map(function(n){return _pnRow(n,true);}).join('')+
+      (t.credit?'<div class="total-row"><span class="total-lbl">CREDIT NOTED</span><span class="total-val" style="color:var(--diesel)">'+fmt(t.credit)+'</span></div>':'')+
+      (t.upi?'<div class="total-row"><span class="total-lbl">PAID TO OWNER\'S UPI</span><span class="total-val" style="color:var(--blue)">'+fmt(t.upi)+'</span></div>':'')+
+      (t.waiting?'<div class="pn-m" style="margin-top:8px">'+fmt(t.waiting)+' is waiting and is not counted until the owner confirms it.</div>':'')
+     :'<div class="pn-m">Nothing noted at the pump for this shift.</div>')+
+    (_pnCanNote()?'<button type="button" class="add-btn" style="margin-top:8px" onclick="pnOpen()">＋ Pump note</button>':'');
+}
+function renderPump(){
+  var el=document.getElementById('pn_page'); if(!el)return;
+  if(!MF_PUMP_OK){ el.innerHTML='<div class="card"><div class="card-head">NOT SWITCHED ON YET</div><div class="pn-m">The owner has to run <b>db/023_pump_notes.sql</b> once in Supabase. After that, connect this phone to the internet and press Sync.</div></div>'; return; }
+  var cur=mfSlotId(mfSlotAt()), cut=_slotShiftDays(_isoLocal(),-7), H=[], seen={};
+  var by=function(a,b){return String(b.at||'').localeCompare(String(a.at||''));};
+  var sec=function(t,l){ if(!l.length)return; l.forEach(function(n){seen[n.id]=1;}); H.push('<div class="card"><div class="card-head">'+t+' <span class="pn-m">'+l.length+' · '+fmt(l.reduce(function(s,n){return s+n.amount;},0))+'</span></div>'+l.map(function(n){return _pnRow(n,true);}).join('')+'</div>'); };
+  if(_pnCanNote())H.push('<button type="button" class="save-btn pn-new" onclick="pnOpen()">➕ NEW PUMP NOTE</button>');
+  sec('WAITING FOR THE OWNER',pumpNotes.filter(function(n){return n.status==='waiting';}).sort(by));
+  sec('NOT IN THE SAVED SHIFT',pumpNotes.filter(function(n){return !seen[n.id]&&_pnLate(n);}).sort(by));
+  sec('THIS SHIFT',pumpNotes.filter(function(n){return !seen[n.id]&&_pnSlot(n)===cur;}).sort(by));
+  var G={}; pumpNotes.filter(function(n){return !seen[n.id]&&n.date>=cut;}).forEach(function(n){ (G[_pnSlot(n)]=G[_pnSlot(n)]||[]).push(n); });
+  Object.keys(G).sort(function(a,b){return mfSlotEnd(G[b][0])-mfSlotEnd(G[a][0]);}).forEach(function(k){ sec((G[k][0].shift==='night'?'NIGHT':'MORNING')+' · '+_dm(_slotDateObj(G[k][0].date)),G[k].sort(by)); });
+  if(!Object.keys(seen).length)H.push('<div class="pn-m" style="text-align:center;padding:24px 0">Nothing noted yet.</div>');
+  el.innerHTML=H.join('');
+}
+function _pumpAlerts(){
+  var out=[], w=pumpNotes.filter(function(n){return n.status==='waiting';}), l=pumpNotes.filter(_pnLate);
+  var sum=function(a){return fmt(a.reduce(function(s,n){return s+n.amount;},0));};
+  if(w.length)out.push({type:'warn',icon:'💳',title:sum(w)+' said to be paid to the owner',desc:w.length+' payment'+(w.length>1?'s':'')+' waiting for an owner to confirm',action:_isOwner?'CONFIRM':'SEE',page:'pump'});
+  if(l.length)out.push({type:'warn',icon:'💳',title:l.length+' pump note'+(l.length>1?'s':'')+' not in the saved shift',desc:sum(l)+' came in after the shift was saved',action:'ADD',page:'pump'});
+  return out;
+}
+function _pnRedraw(){
+  document.querySelectorAll('.pn-only').forEach(function(e){ e.style.display=_pnCanNote()?'':'none'; });
+  var a=document.querySelector('.page.active'), id=a?a.id:'';
+  calc();
+  if(id==='page-pump')renderPump();
+  if(id==='page-tally')updateTally();
+  if(id==='page-history')renderHistory();
+  if(id==='page-dashboard'&&typeof renderDashAlerts==='function')renderDashAlerts();
+  if(typeof renderGlobalAlertBell==='function')renderGlobalAlertBell();
+}
+
+// ── server ──
+function sbSavePumpNote(n){
+  if(!_currentUser)return Promise.resolve();
+  return _sbUpsert('pump_notes',{id:n.id,user_id:_currentUser.id,at:n.at,date:n.date,shift:n.shift,kind:n.kind,customer:n.customer||'',
+    fuel:n.fuel||'Other',amount:n.amount,staff_id:n.staffId==null?null:n.staffId,staff_name:n.staffName||'',status:n.status||'',
+    confirmed_by:n.confirmedBy||null,confirmed_at:n.confirmedAt||null,created_by:n.createdBy||_currentUser.username,
+    created_at:n.createdAt||n.at,updated_at:n.updatedAt}).catch(console.error);
+}
+async function sbLoadPumpNotes(){
+  if(!_currentUser||!_supa)return;
+  var cut=_slotShiftDays(_isoLocal(),-MF_PUMP_DAYS);
+  var r=await _sbSelectAll('pump_notes',function(q){ return q.eq('user_id',_currentUser.id).or('date.gte.'+cut+',status.eq.waiting').order('date',{ascending:false}).order('id',{ascending:true}); });
+  if(r.error){
+    var missing=/PGRST205|42P01/.test(String(r.error.code||''))||/schema cache|does not exist/i.test(String(r.error.message||''));
+    if(missing&&!pumpNotes.length){ MF_PUMP_OK=false; localStorage.removeItem('mf_pump_ok'); }
+    else { _mfPullBad=true; console.warn('pump_notes read rejected:',r.error.message); }
+    return;
+  }
+  if(!MF_PUMP_OK){ MF_PUMP_OK=true; localStorage.setItem('mf_pump_ok','1'); }
+  var remote=(r.data||[]).map(function(x){return {id:Number(x.id),at:x.at,date:x.date,shift:x.shift,kind:x.kind,customer:x.customer||'',fuel:x.fuel,
+    amount:+x.amount||0,staffId:x.staff_id,staffName:x.staff_name||'',status:x.status||'',confirmedBy:x.confirmed_by,confirmedAt:x.confirmed_at,
+    createdBy:x.created_by,createdAt:x.created_at,updatedAt:x.updated_at};});
+  // Older notes are not read back, so they must not look like "only on this phone".
+  var inWin=function(n){return n.date>=cut||n.status==='waiting';}, got={};
+  remote.forEach(function(n){got[String(n.id)]=1;});
+  var m=_mergeById(pumpNotes.filter(function(n){return inWin(n)||got[String(n.id)];}),_dropDeleted('pump_notes',remote),'updatedAt','pump_notes');
+  pumpNotes=m.merged; _pnSaveLS();
+  for(var i=0;i<m.localOnly.length;i++)await sbSavePumpNote(m.localOnly[i]);
+}
+
 // ══════════════════════════════════════════════════════════════════
 // LEDGER ADJUSTMENTS — move money between customer accounts
 //
@@ -17472,6 +17859,7 @@ function exportFullBackup(){
         staffPayments:JSON.parse(localStorage.getItem('staffPayments')||'[]'),
         ownerDrawings:JSON.parse(localStorage.getItem('ownerDrawings')||'[]'),
         notes:JSON.parse(localStorage.getItem('mfNotes')||'[]'),
+        pumpNotes:JSON.parse(localStorage.getItem('pumpNotes')||'[]'),
         activityLogLocal:JSON.parse(localStorage.getItem('activityLogLocal')||'[]')
       }
     };
@@ -18489,7 +18877,8 @@ async function loadAllFromSupabase(silent, only) {
       want('pack_register')     ? sbLoadPackReg()      : null,
       (want('staff')||want('staff_attendance')||want('staff_payments')) ? sbLoadStaffAll(only) : null,
       want('owner_drawings')    ? sbLoadDrawings()     : null,
-      want('notes')             ? sbLoadNotes()        : null
+      want('notes')             ? sbLoadNotes()        : null,
+      want('pump_notes')        ? sbLoadPumpNotes()    : null   // MF_PUMPNOTES_V1
     ].map(p => Promise.resolve(p).catch(e => { _mfPullBad=true; console.warn('Not loaded:', e); })));
     const _payP = Promise.resolve(_read('ledger_payments', _byDate)).catch(e => ({data:null, error:e}));
     const _dipP = Promise.resolve(_read('dip_readings', _byDate))
@@ -19012,7 +19401,8 @@ var MF_RT_GROUPS = {
   main:  ['shift_records','ledger_entries','fuel_loads','stock_items','oil_invoices','app_settings','owner_drawings'],
   more:  ['dip_readings','customer_profiles','pack_register','staff','staff_attendance','staff_payments'],
   pays:  ['ledger_payments'],   // published by db/014
-  notes: ['notes']              // published by db/022
+  notes: ['notes'],             // published by db/022
+  pump:  ['pump_notes']         // published by db/023
 };
 var _rtLive = {}, _rtChannels = [];
 function _rtSetLive(g, on, why){
@@ -19110,6 +19500,7 @@ function _uiEditing(){
 // same data when it is opened. The sales list on the entry page is the one
 // exception: nothing redraws it on opening.
 function _rerenderAll(){
+  _pnRedraw();   // MF_PUMPNOTES_V1
   if(typeof renderStockSales==='function') renderStockSales();
   const a=document.querySelector('.page.active'), pid=a&&a.id?a.id.replace('page-',''):'';
   if(pid==='stock'   &&typeof renderMasterStock==='function')renderMasterStock();
@@ -19123,7 +19514,7 @@ function _rerenderAll(){
 // Hold the redraw until the field is left. The data is already merged into
 // localStorage by this point — only the drawing waits.
 function _rerenderAfterSync(){
-  if(_uiEditing()){ _pendingRerender=true; return; }
+  if(_uiEditing()){ _pendingRerender=true; calc(); return; }   // MF_PUMPNOTES_V1: the notes card has no boxes to disturb
   _pendingRerender=false;
   _rerenderAll();
 }
@@ -19777,7 +20168,7 @@ _aiTool('sales',{roles:['owner','manager'],say:'Reading the shifts…',
     var d={period:R.label,shifts_saved:recs.length,shifts_not_entered:miss.length?miss.slice(0,6):'none',
       petrol_sold:_aiL(P.soldMSDL),diesel_sold:_aiL(P.soldHSDL),
       sales_value:_aiM(P.revenue),fuel_sales:_aiM(P.revFuel),oil_and_packs:_aiM(P.revOilPack),counter_stock:_aiM(P.revStock),
-      collected:{cash:_aiM(S('cash')),gpay:_aiM(S('gpay')),paytm:_aiM(S('paytm'))},
+      collected:{cash:_aiM(S('cash')),gpay:_aiM(S('gpay')),paytm:_aiM(S('paytm')),owner_upi:_aiM(S('ownerUpi'))},
       credit_given:_aiM(S('credit')),old_credit_collected_at_counter:_aiM(S('credBack')),
       shift_expenses:_aiM(P.opex),cash_short_or_over:_aiM(bal),shifts_short:shorts.length,
       note:'Litres and sales exclude testing fuel. Cash short/over is the drawer tally, not profit.'};
@@ -19785,7 +20176,7 @@ _aiTool('sales',{roles:['owner','manager'],say:'Reading the shifts…',
     if(miss.length)d.caution=_aiMissNote(miss);
     var card={t:'Sales · '+_aiSpan(R.from,R.to),s:recs.length+' shift'+(recs.length!==1?'s':'')+' saved',page:'history',rows:[
       ['Petrol (MSD)',_aiL(P.soldMSDL)],['Diesel (HSD)',_aiL(P.soldHSDL)],['Sales value',_aiMx(P.revenue),'b'],
-      ['Cash',_aiMx(S('cash'))],['GPay',_aiMx(S('gpay'))],['Paytm',_aiMx(S('paytm'))],['Credit given',_aiMx(S('credit'))],
+      ['Cash',_aiMx(S('cash'))],['GPay',_aiMx(S('gpay'))],['Paytm',_aiMx(S('paytm'))],['Owner’s UPI',_aiMx(S('ownerUpi'))],['Credit given',_aiMx(S('credit'))],
       ['Shift expenses',_aiMx(P.opex)],['Cash short / over',_aiMx(bal),bal<-50?'r':(bal>50?'a':'g')]]};
     if(miss.length)card.foot='⚠ Not entered: '+miss.slice(0,6).join(', ')+(miss.length>6?' …':'')+' — these totals are short by those shifts.';
     var cards=[card], summary='Sales for '+R.label+': '+_aiM(P.revenue)+' from '+recs.length+' shift'+(recs.length!==1?'s':'')+' — petrol '+_aiL(P.soldMSDL)+', diesel '+_aiL(P.soldHSDL)+'. Cash tally '+_aiSign(bal)+'.';
@@ -21317,6 +21708,34 @@ header .logo{justify-self:start}
   nav{padding:0 20px}
 }
 @media(max-width:640px){.kpi-value{font-size:19px}.kpi-label{font-size:11px}}
+/* MF_PUMPNOTES_V1 */
+#sidebar .nav-tab[onclick*="'pump'"] .tab-icon{--t:#DB7500}
+#pn_sheet{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:870;display:none;align-items:flex-end;justify-content:center}
+.pn-sh{background:var(--s1);border-top:1px solid var(--border2);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));width:100%;max-width:560px;max-height:94%;overflow-y:auto;box-sizing:border-box}
+@media(min-width:700px){#pn_sheet{align-items:center}.pn-sh{border-radius:20px;border:1px solid var(--border2)}}
+.pn-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.pn-x{width:44px;height:44px;margin:-8px -8px 0 0;border:0;background:transparent;color:var(--muted);font-size:18px;cursor:pointer}
+.pn-h{font-weight:700;font-size:18px;color:var(--text)}
+.pn-m{font-size:12px;color:var(--muted);line-height:1.5;font-weight:400;letter-spacing:0;text-transform:none}
+.pn-2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.pn-c{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}
+.pn-l{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.pn-b{min-height:44px;padding:8px 14px;border:0;border-radius:12px;background:var(--s3);color:var(--text);font:600 14px 'Syne',sans-serif;cursor:pointer}
+.pn-b.on,.pn-a.on{background:var(--accent);color:#fff}
+#pn_sheet input{width:100%;box-sizing:border-box;margin:0 0 12px;padding:10px 14px;border-radius:12px;border:1px solid var(--border2);background:var(--bg);color:var(--text);font-size:16px}
+#pn_sheet #pn_amt{font-size:26px;font-weight:700;margin-top:6px}
+.pn-w{color:var(--red);font-size:12px;line-height:1.5}
+.pn-w:not(:empty){margin-bottom:10px}
+.pn-save,.pn-new{width:100%;padding:14px;font-size:15px}
+.pn-new{margin-bottom:12px}
+.pn-r{padding:10px 0;border-bottom:1px solid var(--border)}
+.pn-r1{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text)}
+.pn-r1>div{min-width:0;overflow-wrap:anywhere}
+.pn-r1 b{margin-left:auto;font-size:14px;white-space:nowrap}
+.pn-t{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.5}
+.pn-as{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.pn-a{min-height:36px;padding:6px 12px;border:0;border-radius:10px;background:var(--s3);color:var(--text);font:600 11px 'Syne',sans-serif;cursor:pointer}
+.pn-ok{color:var(--green)}.pn-wt{color:var(--diesel)}.pn-no{color:var(--red)}.pn-off{text-decoration:line-through;color:var(--muted)}
 </style>
 </body>
 </html>
