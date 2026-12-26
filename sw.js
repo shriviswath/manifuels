@@ -24,7 +24,9 @@ const PRECACHE = [
   // The only write path the app has. If this is missing on a cold offline
   // start, nothing can reach Supabase for the whole session.
   './vendor/supabase.min.js',
-  'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;700;800&display=swap',
+  // MF_THEME_V1: lettering and icons, served from here instead of Google Fonts.
+  './vendor/inter.woff2',
+  './vendor/mf-icons.woff2',
   'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js'
 ];
 
