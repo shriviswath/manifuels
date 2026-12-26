@@ -7,6 +7,12 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Menu can be minimized (`MF_MENU_MIN_V1`, `patch_menu_min.py`)
+Needs `patch_theme.py` first. No database change.
+- **On a screen 1000 px or wider, the three-line button hides the menu** so the
+  page fills the full width, and brings it back. Each computer remembers its
+  choice. The phone menu works as before.
+
 ### Upkeep fixes (`MF_UPKEEP_V1`, `patch_upkeep_fixes.py`)
 Needs `patch_speed.py` first. No database change.
 - **Replacing a saved shift no longer leaves the wrong stock on the server**, on
