@@ -934,16 +934,13 @@ initAuth();
     </div>
     <button class="owner-only" id="plQuickBtn" onclick="showPage('report')" title="Jump to Profit & Loss" style="font-family:'Syne',sans-serif;font-weight:800;font-size:11px;letter-spacing:1px;padding:6px 14px;border-radius:6px;border:1px solid rgba(0,212,160,.35);background:rgba(0,212,160,.1);color:var(--petrol);cursor:pointer;align-items:center;gap:6px">📈 P&amp;L</button>
   </div>
-<div style="display:flex;align-items:center;gap:8px;margin-left:8px">
-      <div id="globalAlertBell" style="position:relative;cursor:pointer" onclick="toggleGlobalAlerts()" title="Alerts">
-        <div id="globalAlertDot" style="width:7px;height:7px;border-radius:50%;background:var(--green)"></div>
-        <div id="globalAlertBadge" style="display:none;position:absolute;top:-9px;right:-11px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:var(--red);color:#fff;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;align-items:center;justify-content:center;line-height:1"></div>
+<div class="hdr-end">
+      <div id="globalAlertBell">
+        <button id="globalAlertBtn" onclick="toggleGlobalAlerts()" title="Alerts" aria-label="Alerts"><span id="globalAlertDot">🔔</span><b id="globalAlertBadge" style="display:none"></b></button>
         <div id="globalAlertPanel" class="alert-panel"></div>
       </div>
       <div id="sync-indicator" style="width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green);cursor:pointer" onclick="syncNow()" title="Click to sync"></div>
-      <span id="sync-time-label" style="font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:.5px"></span>
       <span class="chip" id="outbox-chip" style="display:none;background:rgba(255,176,32,.15);border-color:var(--diesel);color:var(--diesel);cursor:default"></span>
-      <button class="ai-only" id="aiBtn" onclick="mfAiOpen()" title="Ask the assistant">✦ ASK</button><!-- MF_AI_V1 -->
       <span id="user-chip" onclick="toggleUserMenu()" style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--petrol);background:rgba(0,212,160,.1);border:1px solid rgba(0,212,160,.3);padding:3px 10px;border-radius:4px;cursor:pointer">&#8212;</span>
       <button onclick="signOut()" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-family:'Syne',sans-serif;font-size:10px;padding:4px 10px;border-radius:4px;cursor:pointer;font-weight:700">&#9211; OUT</button>
     </div>
@@ -4658,14 +4655,7 @@ function updateHeaderContext(page){
   var pl=document.getElementById('plQuickBtn');
   if(pl)pl.classList.toggle('show', !!_isOwner && PL_SHORTCUT_PAGES.indexOf(page)>=0);
 }
-// MF_MENU_MIN_V1: on a wide screen the menu stays open; the button minimizes it.
-try{ if(localStorage.getItem('mf_menu_min')==='1') document.documentElement.classList.add('mf-menu-min'); }catch(e){}
 function toggleMenu(){
-  if(window.matchMedia('(min-width:1000px)').matches){
-    const min=document.documentElement.classList.toggle('mf-menu-min');
-    try{ localStorage.setItem('mf_menu_min',min?'1':'0'); }catch(e){}
-    return;
-  }
   document.getElementById('sidebar').classList.toggle('open');
   document.getElementById('menu-overlay').classList.toggle('show');
   document.getElementById('hamburger-btn').classList.toggle('open');
@@ -5610,15 +5600,15 @@ function renderGlobalAlertBell(alerts){
   const dangerCount = alerts.filter(a=>a.type==='danger').length;
   if(!alerts.length){
     badge.style.display='none';
-    dot.style.background='var(--green)';
+    dot.style.color='var(--muted)';
   }else{
-    badge.style.display='flex';
-    badge.textContent = alerts.length>9?'9+':alerts.length;
-    dot.style.background = dangerCount ? 'var(--red)' : 'var(--diesel)';
+    badge.style.display='';
+    badge.textContent = alerts.length>99?'99+':alerts.length;
+    dot.style.color = dangerCount ? 'var(--red)' : 'var(--diesel)';
   }
   const panel=document.getElementById('globalAlertPanel');
   if(panel){
-    panel.innerHTML = alerts.length ? alerts.map(a=>`
+    panel.innerHTML = '<div class="alert-panel-t">Alerts</div>' + (alerts.length ? alerts.map(a=>`
       <div class="alert-item ${a.type}" style="cursor:pointer" onclick="showPage('${a.page||'dashboard'}');closeGlobalAlerts()">
         <div class="alert-icon">${a.icon}</div>
         <div class="alert-body">
@@ -5626,7 +5616,7 @@ function renderGlobalAlertBell(alerts){
           <div class="alert-desc">${a.desc}</div>
         </div>
       </div>
-    `).join('') : `<div class="alert-item ok"><div class="alert-icon">✓</div><div class="alert-body"><div class="alert-title">All clear</div><div class="alert-desc">No warnings or pending actions</div></div></div>`;
+    `).join('') : `<div class="alert-item ok"><div class="alert-icon">✓</div><div class="alert-body"><div class="alert-title">All clear</div><div class="alert-desc">No warnings or pending actions</div></div></div>`);
   }
 }
 function toggleGlobalAlerts(){
@@ -19043,14 +19033,9 @@ async function silentSync(only){
 // ── Update the last-synced label ──
 function updateSyncLabel(){
   if(typeof _outboxBadge==='function')_outboxBadge();
-  var el = document.getElementById('sync-time-label');
+  var el = document.getElementById('sync-indicator');   // MF_TOPBAR_V1: a tooltip, not a second clock
   if(!el || !_lastSyncTime) return;
-  var d = new Date(_lastSyncTime);
-  var h = d.getHours().toString().padStart(2,'0');
-  var m = d.getMinutes().toString().padStart(2,'0');
-  var s = d.getSeconds().toString().padStart(2,'0');
-  el.textContent = h + ':' + m + ':' + s;
-  el.title = 'Last synced at ' + h + ':' + m + ':' + s;
+  el.title = 'Last synced at ' + new Date(_lastSyncTime).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}) + '. Click to sync.';
 }
 
 // Update the label every 10 seconds to keep time fresh
@@ -21147,6 +21132,24 @@ input[type=number],input[type=text],input[type=password],textarea,select,.date-i
 div[style*="Syne"][style*="font-weight:800;font-size:13px;color:var(--"],#login-overlay [style*="letter-spacing:5px"] span{color:var(--text)!important;font-weight:800!important}
 .fuel-tank-name[style*="petrol"]::first-letter{color:var(--petrol)}.fuel-tank-name[style*="diesel"]::first-letter{color:var(--diesel)}
 
+/* MF_TOPBAR_V1: equal side columns keep the middle group in the true centre */
+header{display:grid;grid-template-columns:1fr auto 1fr;gap:10px}
+header .logo{justify-self:start}
+.hdr-end{justify-self:end;display:flex;align-items:center;gap:8px}
+#user-chip{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#globalAlertBtn{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:0;border-radius:14px;background:var(--s3);color:var(--text);cursor:pointer}
+#globalAlertBtn:hover{background:var(--border2)}
+#globalAlertDot{font-family:'Syne',sans-serif;font-size:15px;line-height:1;color:var(--muted)}
+#globalAlertBadge{font-family:'Syne',sans-serif;font-size:12px;font-weight:700;line-height:1}
+.alert-panel{border-radius:14px;border-color:var(--border);padding:10px}
+.alert-panel-t{font-weight:800;font-size:14px;padding:4px 4px 6px}
+@media(max-width:900px){#dtChip{display:none}}
+@media(max-width:760px){
+  header{grid-template-columns:auto 1fr}
+  .hdr-right{grid-column:1/-1;grid-row:2;justify-self:center}
+  #user-chip{max-width:120px}
+}
+
 /* menu */
 #sidebar{background:var(--s1);border-right-color:var(--border)}
 .sidebar-header{border-bottom:0;padding:18px 20px 6px}
@@ -21163,13 +21166,8 @@ div[style*="Syne"][style*="font-weight:800;font-size:13px;color:var(--"],#login-
 #sidebar .nav-tab[onclick*="'report'"] .tab-icon,#sidebar .nav-tab[onclick*="'oilreg'"] .tab-icon,#sidebar .nav-tab[onclick*="'dip'"] .tab-icon,#sidebar .nav-tab[onclick*="mfAiOpen"] .tab-icon{--t:#0A7CF0}
 #sidebar .nav-tab[onclick*="'staff'"] .tab-icon,#sidebar .nav-tab[onclick*="'drawings'"] .tab-icon,#sidebar .nav-tab[onclick*="'notes'"] .tab-icon{--t:#A64FD6}
 @media screen and (min-width:1000px){
-  #sidebar{left:0;width:236px}
-  /* MF_MENU_MIN_V1: .mf-menu-min on <html> = menu hidden, page full width */
-  #menu-overlay,html:not(.mf-menu-min) header .logo{display:none!important}
-  html:not(.mf-menu-min) #app-wrapper{padding-left:236px}
-  html:not(.mf-menu-min) header{justify-content:flex-end}
-  .mf-menu-min #sidebar{left:-260px;visibility:hidden}
-  .mf-menu-min .dash-wrap,.mf-menu-min .page>div[style*="max-width:1"]{max-width:none!important}
+  /* MF_MENU_AUTOHIDE_V1: the menu slides over the page and hides after a pick; pages use the full width */
+  .dash-wrap,.page>div[style*="max-width:1"]{max-width:none!important}
   nav{padding:0 20px}
 }
 @media(max-width:640px){.kpi-value{font-size:19px}.kpi-label{font-size:11px}}
