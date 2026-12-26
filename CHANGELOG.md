@@ -7,6 +7,13 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Menu hides after a pick (`MF_MENU_AUTOHIDE_V1`, `patch_menu_autohide.py`)
+Needs `patch_menu_min.py` first. No database change.
+- **On a computer the menu works as on a phone**: the three-line button opens
+  it, and it hides as soon as something is picked or the page beside it is
+  clicked. Pages always use the full width. This replaces the menu that stayed
+  open and the remembered choice below.
+
 ### Menu can be minimized (`MF_MENU_MIN_V1`, `patch_menu_min.py`)
 Needs `patch_theme.py` first. No database change.
 - **On a screen 1000 px or wider, the three-line button hides the menu** so the
