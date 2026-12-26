@@ -7,6 +7,39 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Bug fixes in the money paths (`MF_BUGFIX_V1`, `patch_bug_fixes.py`)
+Needs `patch_topbar.py` first. No database change. Each fault was reproduced
+on the old code before it was fixed.
+
+Shift entry
+- **Editing a shift no longer moves a new customer's credit to another name.**
+  If their only bill was in that shift, it went to the first customer in the list.
+- **No customer is picked for you.** The first name used to be selected, so an
+  amount typed without choosing was billed to them. Money with no name, or below
+  zero, is not saved.
+- **Editing an old shift keeps its own pack, oil and counter prices**, and never
+  changes today's. Shifts saved before this kept only the fuel price; pack and
+  oil prices are worked out from their value and count where possible.
+- **A blank closing count is no sale, and is pointed out.** Blank packs or loose
+  oil used to count as all sold; a blank meter was passed over in silence.
+- **Credit given and paid back in the same shift** can be edited, and deleting
+  the shift no longer leaves the credit behind as a debt.
+- **An edit stays on its own date and shift.** It could be saved over another one.
+- **A sync no longer empties the 20 / 30 ml counts being typed.**
+
+Ledger, reports, oil bills
+- **A payment must be above zero**, and paise are rounded, so a bill can be
+  cleared exactly. Same-day bills are paid morning first.
+- **Wages build up month by month.** Three months with a mostly blank register
+  used to cost one month, which overstated profit.
+- **Loose oil cost** leaves out bottles with no purchase price on both sides.
+- **Business PDF**: a used advance is no longer counted twice.
+- **Oil bills**: "+ New item" asks for a name and adds it to stock; an item since
+  deleted is no longer swapped for the first in the list; correcting an old bill
+  leaves today's selling price alone unless that line's price is changed.
+- Fuel loads need a date. The dip CSV total matches the page. Recent shifts on
+  the dashboard are in date order.
+
 ### Top bar (`MF_TOPBAR_V1`, `patch_topbar.py`)
 Needs `patch_menu_autohide.py` first. No database change.
 - **The date and Morning/Night buttons sit in the true centre** of the window.
