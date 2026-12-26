@@ -8,7 +8,7 @@
 // network left `window.supabase` undefined, `_supa` null, and every write
 // parked in the outbox labelled "offline" while the app reported it was online
 // and the sync dot stayed green.
-const CACHE = 'manifuels-v12';   // v12: Mani Fuels logo icons; v11: installable icons, shift clock V2; v10: notifications; v9: secure sign-in
+const CACHE = 'manifuels-v13';   // v13: new look, own fonts; v12: Mani Fuels logo icons; v11: installable icons, shift clock V2; v10: notifications; v9: secure sign-in
 const PRECACHE = [
   './',
   './index.html',
@@ -23,7 +23,9 @@ const PRECACHE = [
   // The only write path the app has. If this is missing on a cold offline
   // start, nothing can reach Supabase for the whole session.
   './vendor/supabase.min.js',
-  'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;700;800&display=swap',
+  // MF_THEME_V1: lettering and icons, served from here instead of Google Fonts.
+  './vendor/inter.woff2',
+  './vendor/mf-icons.woff2',
   'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js'
 ];
 
@@ -121,7 +123,7 @@ self.addEventListener('fetch', e => {
         }
         return resp;
       }).catch(() => caches.match('./index.html').then(cached => cached ||
-        new Response('<h2 style="font-family:monospace;color:#00d4a0;background:#121212;padding:40px;margin:0;min-height:100vh">ManiFuels — offline, and no copy is cached yet. Open the app once with a connection.</h2>',
+        new Response('<h2 style="font-family:monospace;color:#5EB0FF;background:#000;padding:40px;margin:0;min-height:100vh">ManiFuels — offline, and no copy is cached yet. Open the app once with a connection.</h2>',
           { headers: { 'Content-Type': 'text/html' } })))
     );
     return;

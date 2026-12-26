@@ -7,6 +7,21 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### New look (`MF_THEME_V1`, `patch_theme.py`)
+Styling only: no database change, and no page, button or figure is moved or
+changed.
+- **Near-black screens, dark grey rounded cards, blue buttons.** Teal now means
+  petrol only; it used to mean both petrol and "press here".
+- **Menu:** a white line icon on a coloured tile for each page, quiet section
+  headings, a rounded highlight on the open page. On a screen 1000 px or wider
+  the menu stays open at the side.
+- **Line icons everywhere** in place of emoji, coloured like the text beside
+  them. They come from an icon font, so the text in the page is unchanged.
+- **Plainer lettering** (Inter) in place of the wide capitals and typewriter
+  figures. Both fonts are served from `vendor/` and work offline; Google Fonts
+  is no longer loaded.
+- Printed bills, statements and PDFs keep their own styling.
+
 ### The assistant can change a statement — not its figures (`MF_STATEMENT_EDIT_V1`, `patch_statement_edit.py`)
 Needs `patch_custom_report.py` first; run `patch_ai_assistant.py` after. No
 database change.
