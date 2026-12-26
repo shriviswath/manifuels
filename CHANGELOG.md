@@ -31,6 +31,8 @@ wide, processor slowed 4x, 150 ms per request:
 - **Fixed: a change that arrived during a sync was dropped** and stayed missing
   until something else changed.
 - **Fixed: an entry parked while the outbox was being sent was erased.**
+- **Fixed: a saved row was sent to the server again on every sync.** Times were
+  compared as text, and the phone's "…Z" sorts after the server's "…+00:00".
 - **Fixed: "live" was assumed once the channel was joined.** It now waits for
   the server to confirm. Tables are watched in four separate channels, so one
   table that is not published cannot stop the others.

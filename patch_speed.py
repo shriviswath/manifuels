@@ -23,6 +23,10 @@ Correctness (found while measuring)
       overwritten and lost. Only jobs that were dealt with are removed now.
   C3  "Live" meant only that the channel was joined. It now waits for the server
       to confirm the tables are being watched; otherwise the 5-minute poll runs.
+  C4  Times were compared as text. The phone writes "…816Z", the server returns
+      "…816+00:00", and "Z" sorts after "+", so a row just saved always looked
+      newer than itself and was sent again on every sync. With C1 each send
+      came back as a change and was sent again without end.
 
 Usage:  python3 patch_speed.py [path/to/index.html]   (idempotent)
 sw.js is changed separately: on a weak signal the saved app opens after 3 s.
@@ -278,6 +282,39 @@ r"""  // MF_SPEED_V1: the first page also returns the total. A table that fits i
   for(let guard=0; guard<500 && !(total!=null && from>=total) && from; guard++){
     const r=await build(_supa.from(table).select('*')).range(from, from+999);
 """),
+
+# ── C4 ────────────────────────────────────────────────────────────────────
+("times are compared as times",
+r"""function _mergeById(local, remote, tsField, table){
+  const out={}, localOnly=[];
+""",
+r"""// MF_SPEED_V1: the same moment is "…816Z" on the phone and "…816+00:00" from the
+// server; as text the phone's copy always won. Text only if one is not a time.
+function _tsCmp(a,b){
+  const x=Date.parse(a), y=Date.parse(b);
+  if(!isNaN(x)&&!isNaN(y)) return x-y;
+  return a<b?-1:(a>b?1:0);
+}
+// A row the server already has is not sent again for the same edit within five
+// minutes. If the first send failed it is in the outbox. Without this, a server
+// that cannot store the time would make every sync cause the next one.
+var _mfPushed={};
+function _pushedLately(table,id,ts){
+  const k=table+'|'+id, p=_mfPushed[k];
+  if(p&&p.ts===ts&&Date.now()-p.at<300000) return true;
+  _mfPushed[k]={ts:ts,at:Date.now()};
+  return false;
+}
+function _mergeById(local, remote, tsField, table){
+  const out={}, localOnly=[];
+"""),
+("_mergeById: compare as times",
+"      else out[k]= (b>=a) ? {row:r,fromLocal:false} : {row:cur.row,fromLocal:true};\n",
+"      else out[k]= (_tsCmp(b,a)>=0) ? {row:r,fromLocal:false} : {row:cur.row,fromLocal:true};\n"
+"      if(out[k].fromLocal&&table&&_pushedLately(table,k,a)) out[k].fromLocal=false;   // MF_SPEED_V1: keep ours, already sent\n"),
+("sbLoadCustProfiles: compare as times",
+"        if (loc && loc.updatedAt && String(loc.updatedAt) > String(srv.updatedAt)) {\n",
+"        if (loc && loc.updatedAt && _tsCmp(String(loc.updatedAt), String(srv.updatedAt)) > 0) {   // MF_SPEED_V1\n"),
 
 # ── S1 + S2 ───────────────────────────────────────────────────────────────
 ("loadAllFromSupabase: may be given the tables to read",

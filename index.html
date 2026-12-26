@@ -17501,6 +17501,23 @@ async function _sbUpsert(table, rows){
 // locally beats an older copy on the server instead of being overwritten by it.
 function _touch(o){ if(o&&typeof o==='object')o.updatedAt=new Date().toISOString(); return o; }
 
+// MF_SPEED_V1: the same moment is "…816Z" on the phone and "…816+00:00" from the
+// server; as text the phone's copy always won. Text only if one is not a time.
+function _tsCmp(a,b){
+  const x=Date.parse(a), y=Date.parse(b);
+  if(!isNaN(x)&&!isNaN(y)) return x-y;
+  return a<b?-1:(a>b?1:0);
+}
+// A row the server already has is not sent again for the same edit within five
+// minutes. If the first send failed it is in the outbox. Without this, a server
+// that cannot store the time would make every sync cause the next one.
+var _mfPushed={};
+function _pushedLately(table,id,ts){
+  const k=table+'|'+id, p=_mfPushed[k];
+  if(p&&p.ts===ts&&Date.now()-p.at<300000) return true;
+  _mfPushed[k]={ts:ts,at:Date.now()};
+  return false;
+}
 function _mergeById(local, remote, tsField, table){
   const out={}, localOnly=[];
   (local||[]).forEach(function(x){
@@ -17522,7 +17539,8 @@ function _mergeById(local, remote, tsField, table){
       if(!a&&!b){ out[k]={row:r,fromLocal:false}; }
       else if(!a){ out[k]={row:r,fromLocal:false}; }
       else if(!b){ out[k]={row:cur.row,fromLocal:true}; }
-      else out[k]= (b>=a) ? {row:r,fromLocal:false} : {row:cur.row,fromLocal:true};
+      else out[k]= (_tsCmp(b,a)>=0) ? {row:r,fromLocal:false} : {row:cur.row,fromLocal:true};
+      if(out[k].fromLocal&&table&&_pushedLately(table,k,a)) out[k].fromLocal=false;   // MF_SPEED_V1: keep ours, already sent
     } else {
       out[k]={row:r,fromLocal:false};   // no timestamp to compare: server wins
     }
@@ -18014,7 +18032,7 @@ async function sbLoadCustProfiles() {
         const srv = { discountPerL: p.discount_per_l || 0, notes: p.notes || '',
                       billing: p.billing || {}, updatedAt: p.updated_at || '' };
         const loc = local[n];
-        if (loc && loc.updatedAt && String(loc.updatedAt) > String(srv.updatedAt)) {
+        if (loc && loc.updatedAt && _tsCmp(String(loc.updatedAt), String(srv.updatedAt)) > 0) {   // MF_SPEED_V1
           next[n] = loc; pushUp.push(n);                      // edited here, not uploaded yet
         } else {
           if (loc && _hasBilling(loc.billing) && !_hasBilling(srv.billing)) {
