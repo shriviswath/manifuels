@@ -125,6 +125,7 @@ db/                     SQL migrations — see db/README.md
   stage2_lock.sql         row-level security, history, guard (security stage 2)
   stage2_unlock.sql       emergency undo of stage 2
   021_ai_assistant.sql    who may use the assistant, limits, usage count
+  022_realtime_notes.sql  optional: notes sync at once
 supabase/functions/
   mf-ai/index.ts          assistant gateway: holds the model key (edge function)
 docs/                   ARCHITECTURE, ROADMAP, SECURITY_CUTOVER, AI_ASSISTANT_SETUP

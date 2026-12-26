@@ -59,9 +59,16 @@ they can be uploaded.
 
 Supabase free allows 5 GB/month. Four devices polling the full table set every
 30 seconds is roughly 4 GB/month on its own — the whole allowance, growing every
-month. Polling is now every 5 minutes and **skips entirely while the realtime
-channel is connected**, since realtime already reports changes. It still runs if
-the outbox has something waiting.
+month. Polling is now every 5 minutes and **skips while the realtime channel is
+confirmed live**, since realtime already reports changes. It still runs if the
+outbox has something waiting, and once every 30 minutes regardless.
+
+A realtime message re-reads only the table it names (`_syncTable` →
+`loadAllFromSupabase(true, {table:true})`). Tables are listed in `MF_RT_GROUPS`,
+one channel per group, because the server refuses a whole channel if one table
+in it is not published. A group that is not live is re-read along with whatever
+did change. **A new synced table must be added to a group**, or other phones see
+it only on a full sync.
 
 ## The money model
 
