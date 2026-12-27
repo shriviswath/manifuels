@@ -7,6 +7,21 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Fuel and shortage alerts (`MF_ALERTS_V1`, `patch_alerts.py`)
+Needs `patch_pump_notes.py`. No database change.
+
+- **Low fuel is warned about while a tanker can still come.** Owners and managers
+  see it on the dashboard and under the bell. It uses the Order Advisor's forecast,
+  so a tanker on order counts; one that would come too late is pointed out. The
+  number of days is set under Ordering rules; left empty it is lead time + safety
+  buffer + 1.
+- **A shift short by ₹200 or more names the regular credit customers with nothing
+  noted in it**: before saving, and for owners and managers on the dashboard for
+  two days and in the shift's detail. A regular has 3 bills or more in 60 days; one
+  whose usual bill is near the missing amount comes first.
+- The names go once the credit is added to the shift, or a bill of that date in the
+  Credit Ledger covers the gap. The shortage itself still shows in that second case.
+
 ### Nayara app stock (`MF_STOCKBOX_V1`, `patch_stock_box.py`)
 Needs `patch_station_live.py`. No database change.
 

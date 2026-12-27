@@ -32,13 +32,13 @@ when the connection comes back.
 - **Meter readings per machine** (MSD M1/M2, HSD M1/M2). Readings carry forward from the previous shift and are checked for continuity. A price change mid-shift splits the litres.
 - **Testing fuel and hydrometer draws** are metered in litres and returned to the tank, so they leave neither revenue nor stock wrong.
 - **Collections:** cash, GPay, Paytm, customer credit, credit repaid, cash handed over, and expenses by head (tea/food, items, chit fund, other).
-- **Tally:** what was collected against what was sold. Cash over or short is shown per shift.
+- **Tally:** what was collected against what was sold. Cash over or short is shown per shift. A short shift names the regular credit customers with nothing noted in it.
 - **Pump notes:** staff note fuel given on credit, or paid to an owner's own UPI, when it happens. The shift form counts them; UPI to an owner counts once the owner confirms it.
 - **Staff on duty:** attendance is marked while entering the shift and written to the register on save.
 - **Shift locking.** A locked shift cannot be edited or deleted. Unlocking is owner-only, needs a reason and is logged.
 
 ### Stock
-- **Fuel tanks:** live book stock per tank, days of stock left, and an **order advisor** (what to order, when, and whether it fits).
+- **Fuel tanks:** live book stock per tank, days of stock left, and an **order advisor** (what to order, when, and whether it fits). A low-fuel alert comes a set number of days ahead.
 - **Dip & variation:** physical dip against book stock, per tank and cumulative, flagged beyond a tolerance.
 - **Fuel loads:** bill calculation (basic ₹/KL, TN VAT, VAT/LST, lorry rent), landed cost per litre, supplier dues.
 - **Oil & lubricants:** counter stock, oil purchase register, 40 ml pack stock with minimum-level alerts, and loose oil drawn from opened bottles.
