@@ -7,6 +7,16 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Live Station (`MF_STATION_V1`, `patch_station_live.py`)
+Needs `patch_pump_notes.py`, and `db/024_station_live.sql` run once in Supabase.
+Until the script is run the page stays hidden.
+
+- **Nozzle meters, tanks and each sale of the running shift**, for owners and
+  managers, with a plain warning when the figures are old.
+- **Figures only.** Nothing is written into a shift, a stock figure or a bill.
+- They come from `station-reader/`, a read-only program at the station. It is not
+  ready to run: two page addresses are still to be filled in from saved pages.
+
 ### Pump notes (`MF_PUMPNOTES_V1`, `patch_pump_notes.py`)
 Needs `patch_bug_fixes.py`, and `db/023_pump_notes.sql` run once in Supabase.
 Until the script is run the app works as before and the notes stay switched off.
