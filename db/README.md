@@ -28,6 +28,7 @@ SQL editor, in this order (all are safe to run again):
 | `021_ai_assistant.sql` | The assistant's gate: who may use it, per-minute and per-day limits, a usage count (no questions or answers are stored). Touches no business table | the lock, and the `mf-ai` edge function deployed with its `GROQ_API_KEY` secret |
 | `022_realtime_notes.sql` | Optional. Notes reach the other phones at once. Adds one table to the realtime publication; touches no data, grants or policies | nothing |
 | `023_pump_notes.sql` | Pump notes: fuel given on credit or paid to an owner's UPI. One new table; only an owner can confirm a payment. Touches no existing table | the lock |
+| `024_station_live.sql` | Live Station: figures sent by the reader at the station, in their own schema. The reader's key can only add figures there. Touches no business table | the lock |
 
 The app keeps working if a column is missing — the extra detail stays on the
 phone that entered it until the migration runs.

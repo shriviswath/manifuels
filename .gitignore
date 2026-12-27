@@ -1,0 +1,4 @@
+station-reader/reader.json
+station-reader/reader-state.json*
+__pycache__/
+*.bak
