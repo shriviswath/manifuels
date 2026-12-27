@@ -7,6 +7,20 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Meters against tank (`MF_RECON_V1`, `patch_recon.py`)
+Needs `patch_fuel_push.py`. No database change.
+
+- **Litres sold by the meters beside litres gone from the tank**, for each fuel,
+  from one tank reading to the next: on the Dip page for the last 10 readings, and
+  on the dashboard for owners and managers. Loads and test fuel poured back are
+  counted. The limit is the one under Tank settings.
+- **No verdict while a shift in between is not saved.** It says which shift.
+- A flagged gap says what to check first: 0 L in a shift, a tanker missing, or
+  litres that ran between shifts.
+- **A total over many days is held to the % of litres sold**, not to one day's
+  25 L. The 30-day alert, the 7-day leak check and the running total used to go
+  red on normal gaps added together. The alert also names a bad day by itself.
+
 ### Low fuel on a closed phone (`MF_FUELPUSH_V1`, `patch_fuel_push.py`)
 Needs `patch_alerts.py`, and `db/025_low_fuel_push.sql` run once in Supabase.
 Until the script is run nothing is sent and the app works as before.
