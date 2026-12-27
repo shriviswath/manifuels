@@ -7,6 +7,16 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Low fuel on a closed phone (`MF_FUELPUSH_V1`, `patch_fuel_push.py`)
+Needs `patch_alerts.py`, and `db/025_low_fuel_push.sql` run once in Supabase.
+Until the script is run nothing is sent and the app works as before.
+
+- **Owners and managers get a phone notification when a tank runs low**: once when
+  it is time to warn, once when the order can wait no longer.
+- The app sends its own forecast dates after a complete sync; the server only
+  watches the dates. If no phone has synced for a week it stays quiet.
+- It comes under "Tank stock" in Notifications, which was "Dip variation".
+
 ### Fuel and shortage alerts (`MF_ALERTS_V1`, `patch_alerts.py`)
 Needs `patch_pump_notes.py`. No database change.
 

@@ -5715,6 +5715,34 @@ function _fuelAlerts(){
   return out;
 }
 
+// ── MF_FUELPUSH_V1 — the server watches the dates while the app is closed ──
+// Called only after this session has read everything and has nothing unsent, so
+// a phone that was away cannot replace a newer forecast with an old one.
+var _fuelSynced=false, _fuelTelling=false, _fuelNoServer=false;
+function _fuelDates(){
+  var cfg=orderCfg(), lim=_fuelAlertDays(cfg), today=_isoLocal(), out={};
+  ['MSD','HSD'].forEach(function(t){
+    var f=fuelForecast(t);
+    if(f.confidence==='none'||f.level<0||f.daysLeft==null)return;
+    var late=(f.incoming||[]).filter(function(i){ return i.date>f.runoutDate; })[0];
+    out[t]={level:Math.round(f.level),per_day:Math.round(f.perDay),reserve:cfg.reserveL,
+      warn_on:_slotShiftDays(today,Math.max(0,Math.floor(f.daysLeft-lim))),order_by:f.orderBy,runout:f.runoutDate,late:late?late.date:null};
+  });
+  return out;
+}
+async function _fuelTell(){
+  if(_fuelTelling||_fuelNoServer||!_currentUser)return;
+  _fuelTelling=true;
+  try{
+    var p=_fuelDates(), sig=_isoLocal()+JSON.stringify(p);
+    if(localStorage.getItem('mf_fuel_told')===sig)return;
+    var r=await _mfRpc('mf_fuel_forecast',{p:p});
+    if(r.ok)localStorage.setItem('mf_fuel_told',sig);
+    else if(r.missing)_fuelNoServer=true;                // the script has not been run; ask again next time the app opens
+  }catch(e){ console.warn('fuel forecast not sent:',e); }
+  finally{ _fuelTelling=false; }
+}
+
 // A short shift is often a credit bill nobody wrote down. These are people to
 // ask, not people who owe: at least 3 bills in the 60 days before, and nothing
 // noted now. Someone whose usual bill is about the missing amount comes first.
@@ -19329,6 +19357,9 @@ async function loadAllFromSupabase(silent, only) {
     // A sync of some tables proves nothing about the rest, so it only carries
     // the mark forward. The short wait lets a save made just now be counted.
     await new Promise(function(r){ setTimeout(r,50); });
+    { const _ok=!_readErrs.length&&!!(dipRes.data||dipRes.skip);   // MF_FUELPUSH_V1
+      if(!only)_fuelSynced=_ok;
+      if(_ok&&_fuelSynced&&_mfIdle())_fuelTell(); }
     if(_mfPullBad||MF_BILLING_COL===false||!_currentUser||!_mfIdle())localStorage.removeItem('mf_clean_sig');
     else if(!only||_wasSynced){ localStorage.setItem('mf_clean_sig',_mfDataSig()); return !only; }
 
@@ -19842,7 +19873,7 @@ var MF_PUSH_CATS={
   cash:  {icon:'🔴', label:'Cash short / over',   hint:'Beyond the limit set below'},
   shift: {icon:'✅', label:'Every saved shift',    hint:'Litres, sales, credit, cash result'},
   missed:{icon:'⏰', label:'Shift not saved',      hint:'1 hour after the shift ended'},
-  dip:   {icon:'📏', label:'Dip variation',        hint:'Outside the tank tolerance'},
+  dip:   {icon:'📏', label:'Tank stock',           hint:'Dip outside the tolerance, or fuel running low'},
   stock: {icon:'📦', label:'Low stock',            hint:'Oil items and packs, once per drop'},
   digest:{icon:'📊', label:'Day report',           hint:"The day's sales and position, once the 6 PM shift is saved"}
 };
@@ -20063,7 +20094,7 @@ async function mfPushRefresh(){
 // Tapping a notification opens its page (#page=… when the app was closed,
 // a message from sw.js when it was already open).
 function _mfOpenPage(p){
-  var ok=['dashboard','entry','history','report','dip','stock','ledger','fuelload','staff'];
+  var ok=['dashboard','entry','history','report','dip','order','stock','ledger','fuelload','staff'];
   if(ok.indexOf(p)<0||!_currentUser)return false;
   try{ showPage(p); return true; }catch(e){ return false; }
 }
