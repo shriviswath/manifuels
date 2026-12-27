@@ -62,31 +62,34 @@ class Station(unittest.TestCase):
                 self.end_headers(); self.wfile.write(body.encode())
             def do_GET(self):
                 t.seen.append("GET " + self.path)
-                form = '<form><input type="hidden" name="tok" value="9"><input name="u"><input type="password" name="p"></form>'
-                if self.path == "/login.php" or "ok=1" not in (self.headers.get("Cookie") or "") or t.kick:
+                form = '<input name="userId" type="text"><input name="passWd" type="password">'
+                if self.path == "/login_page.php" or "ok=1" not in (self.headers.get("Cookie") or "") or t.kick:
                     t.kick = False; return self.out(form)
                 if t.redirect: return self.out("", 302, Location="/pump_control.php")
-                self.out({"/pump.php": pump(t.noz), "/status_tank.php": tank()}[self.path])
+                self.out({"/status_pump.php": pump(t.noz), "/status_tank.php": tank()}[self.path])
             def do_POST(self):
                 t.seen.append("POST " + self.path)
                 f = urllib.parse.parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
-                good = f == {"tok": ["9"], "u": ["view"], "p": ["x"]}
-                self.out("", 200, **({"Set_Cookie": "ok=1"} if good else {}))
+                good = f == {"txt_username": ["view"], "txt_password": ["x&y"], "bos_session": ["BESSAR"], "btn_clicked": ["1"]}
+                self.out("1" if good else "3", 200, **({"Set_Cookie": "ok=1"} if good else {}))
         t.srv = HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=t.srv.serve_forever, daemon=True).start()
-        p = mock.patch.dict(R.SITE, login="/login.php", login_post="/login.php", pump="/pump.php"); p.start(); t.addCleanup(p.stop)
         t.addCleanup(t.srv.server_close); t.addCleanup(t.srv.shutdown)
-        t.m = R.Machine(f"http://127.0.0.1:{t.srv.server_port}", "view", "x")
+        t.m = R.Machine(f"http://127.0.0.1:{t.srv.server_port}", "view", "x&y")
     def test_only_the_listed_pages(self):
         self.m.read()
-        self.assertEqual(self.seen, ["GET /login.php", "POST /login.php", "GET /pump.php", "GET /status_tank.php"])
+        self.assertEqual(self.seen, ["GET /login_page.php", "POST /function_logincheck.php", "GET /status_pump.php", "GET /status_tank.php"])
         self.seen.clear()
-        for path, form in (("/pump_control.php", None), ("/pump.php?stop=1", None), ("/pump.php", {"stop": 1}), ("/configure.php", None)):
+        for path, form in (("/pump_control.php", None), ("/status_pump.php?stop=1", None), ("/status_pump.php", {"stop": 1}), ("/configure.php", None)):
             with self.assertRaises(R.Refused): self.m._open(path, form)
         self.assertEqual(self.seen, [])
     def test_redirect_to_control_is_not_followed(self):
         self.m.read(); self.redirect = True; self.seen.clear()
         with self.assertRaises(R.Refused): self.m.read()
-        self.assertEqual(self.seen, ["GET /pump.php"])
+        self.assertEqual(self.seen, ["GET /status_pump.php"])
+    def test_wrong_password_is_tried_once(self):
+        self.m.password = "bad"
+        with self.assertRaises(R.Refused): self.m.read()      # main() stops on this
+        self.assertEqual(sum(x.startswith("POST") for x in self.seen), 1)
     def test_logged_out_then_back(self):
         self.m.read(); self.kick = True
         with self.assertRaises(R.LoggedOut): self.m.read()

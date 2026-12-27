@@ -15,7 +15,7 @@ Until the script is run the page stays hidden.
   managers, with a plain warning when the figures are old.
 - **Figures only.** Nothing is written into a shift, a stock figure or a bill.
 - They come from `station-reader/`, a read-only program at the station. It is not
-  ready to run: two page addresses are still to be filled in from saved pages.
+  ready to run: it has not been checked against the real machine's pages.
 
 ### Pump notes (`MF_PUMPNOTES_V1`, `patch_pump_notes.py`)
 Needs `patch_bug_fixes.py`, and `db/023_pump_notes.sql` run once in Supabase.

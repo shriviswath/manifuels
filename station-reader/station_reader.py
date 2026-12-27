@@ -24,14 +24,17 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# The only paths this program may open. None = not known yet: it is filled in
-# from the pages saved at the station, and the reader will not start without it.
+# The only paths this program may open, as seen on the station's screen.
 SITE = {
-    "login": None,        # the page with the login form
-    "login_post": None,   # where that form sends the login
-    "pump":  None,        # PUMP STATUS
+    "login": "/login_page.php",
+    "login_post": "/function_logincheck.php",   # the only address a form is sent to
+    "pump":  "/status_pump.php",
     "tank":  "/status_tank.php",
 }
+# Set to True once --once has shown the same figures as the machine's own screen.
+# Until then the reader sends nothing: the pages may fill in their figures with a
+# second request, and that address is not known yet.
+VERIFIED = False
 MAX_JUMP = 20000.0        # litres on one nozzle between two readings; more is a misread
 
 
@@ -162,15 +165,13 @@ class Machine:
             return r.read(2_000_000).decode("utf-8", "replace")
 
     def login(self):
-        fields = parse(self._open(SITE["login"])).inputs
-        named = [f for f in fields if f.get("name")]
-        pw = [f for f in named if (f.get("type") or "").lower() == "password"]
-        who = [f for f in named if (f.get("type") or "text").lower() == "text"]
-        if len(pw) != 1 or len(who) != 1: raise NotUnderstood("login form has changed")
-        form = {f["name"]: f.get("value") or "" for f in named
-                if (f.get("type") or "").lower() in ("hidden", "submit")}
-        form[who[0]["name"]], form[pw[0]["name"]] = self.user, self.password
-        self._open(SITE["login_post"], form)
+        self._open(SITE["login"])                  # starts the session, as a browser would
+        answer = self._open(SITE["login_post"], {
+            "txt_username": self.user, "txt_password": self.password,
+            "bos_session": "BESSAR", "btn_clicked": "1"}).strip().strip('"')
+        if answer != "1":
+            # Stop, never retry: repeated wrong logins could lock the station's account.
+            raise Refused("the machine did not accept the login")
         self.logged_in = True
 
     def page(self, which):
@@ -182,7 +183,11 @@ class Machine:
         return m
 
     def read(self):
-        return read_pumps(self.page("pump")), read_tanks(self.page("tank"))
+        try:
+            return read_pumps(self.page("pump")), read_tanks(self.page("tank"))
+        except NotUnderstood:
+            self.logged_in = False                 # it may be a login page in another form
+            raise
 
 
 # ── sending ─────────────────────────────────────────────────────────────────
@@ -235,6 +240,7 @@ def main():
     if sys.argv[1:] == ["--once"]:
         print(json.dumps(dict(zip(("nozzles", "tanks"), machine.read())), indent=1)); return
     if sys.argv[1:]: sys.exit(__doc__)
+    if not VERIFIED: sys.exit("Not checked against the real machine yet. Use --once and compare with its screen.")
     every = max(5, int(cfg.get("every_seconds", 10)))
     path = os.path.join(HERE, "reader-state.json")
     state, fails = load_state(path), 0
