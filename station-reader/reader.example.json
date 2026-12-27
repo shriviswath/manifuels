@@ -1,9 +1,0 @@
-{
-  "machine": "http://ADDRESS-OF-THE-MACHINE",
-  "user": "VIEW-ONLY-LOGIN",
-  "password": "",
-  "app_url": "https://hiapuixdmhibimbinlri.supabase.co",
-  "app_key": "SUPABASE_ANON_KEY from index.html",
-  "reader_key": "made in the app: Live Station, MAKE READER KEY",
-  "every_seconds": 10
-}
