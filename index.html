@@ -1970,6 +1970,7 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
         <div><label>NORMAL ORDER (KL)</label><input type="number" id="cfg_normal_kl" step="0.5" oninput="saveOrderCfg()"></div>
         <div><label>SUPPLIER MINIMUM (KL)</label><input type="number" id="cfg_min_kl" step="0.5" oninput="saveOrderCfg()"></div>
         <div><label>DEAD STOCK / RESERVE (L)</label><input type="number" id="cfg_reserve_l" step="10" oninput="saveOrderCfg()"></div>
+        <div><label>WARN ME AT (DAYS OF FUEL LEFT)</label><input type="number" id="cfg_alert_days" min="1" step="1" oninput="saveOrderCfg()"></div><!-- MF_ALERTS_V1 -->
         <div><label>TANKER COMPARTMENTS (KL)</label><input type="text" id="cfg_comp_kl" placeholder="e.g. 4,4,4" onchange="saveOrderCfg()"></div><!-- MF_DIPORDER_V1 -->
         <div><label>SPLIT LOADS (MS + HSD)</label>
           <select id="cfg_split" onchange="saveOrderCfg()" style="width:100%;padding:5px 9px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px">
@@ -1978,6 +1979,8 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
       <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);margin-top:8px;line-height:1.6">
         <b>Reserve</b> is the volume you never sell — dead stock below the suction
         pipe plus whatever margin you want. Runout is measured to this, not to zero.<br>
+        <b>Warn me at</b> puts a low-fuel alert under the bell. Left empty, it is one day before the order
+        cut-off: lead time + safety buffer + 1.<br>
         <b>Supplier minimum</b> is the load size they insist on when they will not
         send a normal one. It only matters if it still fits in the tank.<br>
         <b>Compartments</b> are the tanker’s chambers; the advisor then suggests loads that can actually
@@ -5578,9 +5581,13 @@ function computeAlerts(){
     }
   }
 
+  // MF_ALERTS_V1
+  try{ alerts.push(..._fuelAlerts()); }catch(e){ console.warn('fuel alert:',e); }
+  let _named=[]; try{ _named=_shortAlerts(); alerts.push(..._named); }catch(e){ console.warn('short alert:',e); }
+
   // Cash shortages in last 3 shifts
   const recent3 = records.slice(0,3);
-  const shortages = recent3.filter(r=>(r.bal||0)<-50);
+  const shortages = recent3.filter(r=>(r.bal||0)<-50 && !_named.some(a=>a.rec===r.id));
   if(shortages.length){
     const total=shortages.reduce((s,r)=>s+r.bal,0);
     alerts.push({type:'danger',icon:'💰',title:`Cash shortage: ${shortages.length} recent shift${shortages.length>1?'s':''}`,desc:`Total short: ${fmt(total)} across last ${recent3.length} shifts`,action:'REVIEW',page:'history'});
@@ -5672,6 +5679,101 @@ function _dipAlerts(){
   return out;
 }
 
+// ── MF_ALERTS_V1 — low fuel, and who to ask when a shift is short ─────────
+function _alertCan(){ return !!_currentUser&&(_isOwner||_currentUser.role==='manager'); }
+function _alertGo(page,rec){
+  showPage(page);
+  if(rec)setTimeout(function(){ viewShiftDetail(rec); },150);
+}
+
+// Days of fuel left at which to warn. One day before the order cut-off unless set.
+function _fuelAlertDays(cfg){ return cfg.alertDays||Math.ceil((cfg.leadDays||0)+(cfg.safetyDays||0))+1; }
+function _fuelAlerts(){
+  if(!_alertCan())return [];
+  var cfg=orderCfg(), lim=_fuelAlertDays(cfg), out=[];
+  var L=function(n){ return Math.round(n).toLocaleString('en-IN')+' L'; };
+  var D=function(iso){ return _dm(_slotDateObj(iso)); };
+  ['MSD','HSD'].forEach(function(t){
+    var f=fuelForecast(t), nm=t==='MSD'?'Petrol':'Diesel';
+    if(f.confidence==='none')return;                     // too few days to forecast from
+    if(f.level<0){                                       // the books are wrong, not the tank
+      out.push({type:'warn',icon:'⛽',title:nm+' stock on paper is below zero',
+        desc:'A tanker or a tank reading is missing, so the app cannot warn you before it runs low',action:'DIP',page:'dip'});
+      return;
+    }
+    if(f.daysLeft==null||f.daysLeft>lim)return;
+    var late=(f.incoming||[]).filter(function(i){ return i.date>f.runoutDate; })[0];
+    out.push({type:f.orderInDays<=0?'danger':'warn',icon:'⛽',
+      title:f.daysLeft>0?nm+' is enough for about '+f.daysLeft+' day'+(f.daysLeft>1?'s':''):nm+' is down to its reserve',
+      desc:L(f.level)+' left, selling about '+L(f.perDay)+' a day. '+
+        (f.daysLeft>0?'Reaches the '+L(cfg.reserveL)+' reserve around '+D(f.runoutDate)+'. ':'')+
+        (late?'The tanker on order comes after that, on '+D(late.date)+'. Ask for it sooner.'
+             :(f.orderInDays<=0?'Order today.':'Order by '+D(f.orderBy)+'.'))+
+        (f.levelAge&&f.levelAge.days>=2?' Counted from the '+(f.levelAge.dip?'tank reading':'opening stock')+' of '+D(f.levelAge.date)+'.':''),
+      action:'ORDER',page:'order'});
+  });
+  return out;
+}
+
+// A short shift is often a credit bill nobody wrote down. These are people to
+// ask, not people who owe: at least 3 bills in the 60 days before, and nothing
+// noted now. Someone whose usual bill is about the missing amount comes first.
+var MF_SHORT_ASK=200;      // ₹, the same line the phone notification draws
+function _shortAsk(date,short,noted,skipShift){
+  var from=_slotShiftDays(date,-60), by={}, has={};
+  noted.forEach(function(n){ has[String(n||'').toLowerCase()]=1; });
+  ledger.forEach(function(e){
+    if(!((e.amount||0)>0)||e.kind==='adjust'||e.fuel==='ADJUST'||!(e.date>=from&&e.date<=date))return;
+    if(skipShift&&e.shiftId===skipShift)return;
+    (by[e.customer]=by[e.customer]||[]).push(e.amount);
+  });
+  return Object.keys(by).filter(function(n){ return by[n].length>=3&&!has[n.toLowerCase()]; }).map(function(n){
+    var a=by[n].sort(function(x,y){return x-y;}), m=a.length>>1, u=a.length%2?a[m]:(a[m-1]+a[m])/2;
+    return {name:n,n:a.length,usual:u,near:Math.abs(u-short)<=u*0.25};
+  }).sort(function(x,y){ return (y.near-x.near)||(y.n-x.n)||_nameCmp(x.name,y.name); }).slice(0,5);
+}
+// Credit typed straight into the Credit Ledger does not reach the shift's tally.
+function _shortLoose(rec){
+  return ledger.filter(function(e){ return !e.shiftId&&e.date===rec.date&&(e.amount||0)>0&&e.kind!=='adjust'&&e.fuel!=='ADJUST'; });
+}
+function _shortAskRec(rec){
+  var short=-(rec.bal||0); if(short<MF_SHORT_ASK)return [];
+  var loose=_shortLoose(rec);
+  if(short-loose.reduce(function(s,e){return s+e.amount;},0)<MF_SHORT_ASK)return [];   // explained since
+  var noted=ledger.filter(function(e){return e.shiftId===rec.id&&(e.amount||0)>0;}).concat(loose).map(function(e){return e.customer;})
+    .concat(pumpNotes.filter(function(n){return n.customer&&_pnSlot(n)===rec.id;}).map(function(n){return n.customer;}));
+  return _shortAsk(rec.date,short,noted,rec.id);
+}
+function _shortAskForm(short){
+  if(short<MF_SHORT_ASK)return [];
+  var noted=Object.keys(_shiftCreditByCustomer()).concat(_pnTotals(_curSlotId()).list.map(function(n){return n.customer;}));
+  return _shortAsk(document.getElementById('shiftDate').value||_isoLocal(),short,noted,_curSlotId());
+}
+function _shortAskText(short,list){
+  if(!list.length)return '';
+  return '<strong>Was a credit bill missed?</strong> Regulars with nothing noted in this shift: '+
+    list.map(function(x){ return _esc(x.name)+' (usually '+fmt(x.usual)+(x.near?', close to the missing amount':'')+')'; }).join(', ');
+}
+function _shortAlerts(){
+  if(!_alertCan())return [];
+  var now=Date.now();
+  return records.filter(function(r){
+    var end=mfSlotEnd(r).getTime(); return (r.bal||0)<=-MF_SHORT_ASK&&end>now-48*3600*1000; })
+    .map(function(r){
+      var l=_shortAskRec(r); if(!l.length)return null;
+      return {type:'danger',icon:'💰',rec:r.id,page:'history',action:'CHECK',
+        title:(r.shift==='night'?'Night':'Morning')+' shift of '+_dm(_slotDateObj(r.date))+' is short '+fmt(-r.bal),
+        desc:'Nothing noted for: '+l.slice(0,3).map(function(x){return _esc(x.name);}).join(', ')+(l.length>3?' and '+(l.length-3)+' more':'')+'. Ask if one took fuel on credit.'};
+    }).filter(Boolean);
+}
+function _shortDetailHtml(r){
+  var l=_shortAskRec(r); if(!l.length)return '';
+  return '<div style="background:var(--s3);border:1px solid var(--border);border-radius:6px;padding:12px;margin-bottom:10px">'+
+    '<div style="font-weight:700;font-size:12px;color:var(--text);margin-bottom:4px">Was a credit bill missed?</div>'+
+    '<div class="pn-m">These regulars have nothing noted in this shift. It does not mean they took fuel, so ask first. If one did, press EDIT on this shift and add the credit there.</div>'+
+    l.map(function(x){ return '<div class="pn-r1" style="margin-top:8px"><div>'+_esc(x.name)+'<div class="pn-t">'+x.n+' bills in 60 days'+(x.near?' · close to the missing amount':'')+'</div></div><b>usually '+fmt(x.usual)+'</b></div>'; }).join('')+'</div>';
+}
+
 function renderDashAlerts(){
   const alerts=computeAlerts();
   // MF_DASH_V5: red first, then amber, then info — order within a level kept.
@@ -5690,7 +5792,7 @@ function renderDashAlerts(){
           <div class="alert-title">${a.title}</div>
           <div class="alert-desc">${a.desc}</div>
         </div>
-        ${a.page?`<div class="alert-action" onclick="showPage('${a.page}')">${a.action} →</div>`:''}
+        ${a.page?`<div class="alert-action" onclick="_alertGo('${a.page}','${a.rec||''}')">${a.action} →</div>`:''}
       </div>
     `).join('');
   }
@@ -5715,7 +5817,7 @@ function renderGlobalAlertBell(alerts){
   const panel=document.getElementById('globalAlertPanel');
   if(panel){
     panel.innerHTML = '<div class="alert-panel-t">Alerts</div>' + (alerts.length ? alerts.map(a=>`
-      <div class="alert-item ${a.type}" style="cursor:pointer" onclick="showPage('${a.page||'dashboard'}');closeGlobalAlerts()">
+      <div class="alert-item ${a.type}" style="cursor:pointer" onclick="_alertGo('${a.page||'dashboard'}','${a.rec||''}');closeGlobalAlerts()">
         <div class="alert-icon">${a.icon}</div>
         <div class="alert-body">
           <div class="alert-title">${a.title}</div>
@@ -6282,6 +6384,7 @@ function openSaveConfirm(c, meterIssues){
   } else if(isShortage){
     warnings.push(`Small cash shortage of ${fmt(Math.abs(bal))}`);
   }
+  try{ const _ask=_shortAskText(-bal,_shortAskForm(-bal)); if(_ask)warnings.push(_ask); }catch(e){ console.warn('short ask:',e); }   // MF_ALERTS_V1
   if(bal>500){
     warnings.push(`Cash surplus of ${fmt(bal)} — was something counted twice?`);
   }
@@ -7469,6 +7572,7 @@ function _doSaveShift(){
   showToast((rec.bal>=0?'✓ Shift saved — cash over '+fmt(rec.bal):'✓ Shift saved — cash short '+fmt(Math.abs(rec.bal)))+_attTxt+_pcMsg);
   if(typeof renderPackReg==='function')renderPackReg();
   renderHistory();
+  renderGlobalAlertBell();   // MF_ALERTS_V1
 }
 
 function renderHistory(){
@@ -11357,6 +11461,7 @@ function viewShiftDetail(id){
   });
   html2+='</div>';
   try{ html2+=_pcDetailHtml(r); }catch(e){}   // MF_PRICE_6AM_V1
+  try{ html2+=_shortDetailHtml(r); }catch(e){}   // MF_ALERTS_V1
   if(r.notes){
     html2+=`<div style="background:var(--s3);border:1px solid var(--border);border-radius:6px;padding:12px">
       <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:10px;letter-spacing:2px;color:var(--muted);margin-bottom:6px">NOTES</div>
@@ -13179,7 +13284,7 @@ function _levelAgeDays(type){
 // ══════════════════════════════════════════════════════════════════
 
 function orderCfg(){
-  var d={leadDays:2, normalKL:4, minKL:10, safetyDays:1, reserveL:500, compKL:'', splitLoads:false};
+  var d={leadDays:2, normalKL:4, minKL:10, safetyDays:1, reserveL:500, compKL:'', splitLoads:false, alertDays:null};
   try{
     var c=JSON.parse(localStorage.getItem('orderCfg')||'null');
     if(c)return {
@@ -13189,6 +13294,7 @@ function orderCfg(){
       safetyDays:c.safetyDays!=null?parseFloat(c.safetyDays):d.safetyDays,
       reserveL:  c.reserveL  !=null?parseFloat(c.reserveL):d.reserveL,
       compKL:    c.compKL!=null?String(c.compKL):d.compKL,          // MF_DIPORDER_V1
+      alertDays: parseFloat(c.alertDays)>0?parseFloat(c.alertDays):null,   // MF_ALERTS_V1
       splitLoads:!!c.splitLoads
     };
   }catch(e){}
@@ -13202,6 +13308,7 @@ function saveOrderCfg(){
     leadDays:g('cfg_lead_days',d.leadDays), normalKL:g('cfg_normal_kl',d.normalKL),
     minKL:g('cfg_min_kl',d.minKL), safetyDays:g('cfg_safety_days',d.safetyDays),
     reserveL:g('cfg_reserve_l',d.reserveL),
+    alertDays:(function(){ var e=document.getElementById('cfg_alert_days'), n=e?parseFloat(e.value):d.alertDays; return n>0?n:null; })(),   // MF_ALERTS_V1: empty = automatic
     compKL:_ck?String(_ck.value||'').replace(/[^\d.,+ ]/g,'').trim():d.compKL,
     splitLoads:_sp?_sp.value==='1':d.splitLoads}));
   queueSettingsSave();
@@ -13525,6 +13632,7 @@ function renderAdvisor(){
   se('cfg_lead_days',cfg.leadDays); se('cfg_safety_days',cfg.safetyDays);
   se('cfg_normal_kl',cfg.normalKL); se('cfg_min_kl',cfg.minKL);
   se('cfg_reserve_l',cfg.reserveL);
+  { const _ad=document.getElementById('cfg_alert_days'); if(_ad){ if(document.activeElement!==_ad)_ad.value=cfg.alertDays||''; _ad.placeholder=_fuelAlertDays(Object.assign({},cfg,{alertDays:null}))+' (automatic)'; } }   // MF_ALERTS_V1
   var _ck=document.getElementById('cfg_comp_kl'); if(_ck&&!_ck.value&&document.activeElement!==_ck)_ck.value=cfg.compKL||'';   // MF_DIPORDER_V1
   var _sp=document.getElementById('cfg_split'); if(_sp)_sp.value=cfg.splitLoads?'1':'0';
 
