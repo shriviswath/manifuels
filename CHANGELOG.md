@@ -7,6 +7,12 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Nayara app stock box removed (`patch_remove_stock_box.py`)
+Needs `patch_recon.py`. No database change.
+
+- **The typed-in Nayara stock box is gone from the dashboard.** It was for viewing
+  only, so dips, book stock, the variation and the forecast are unchanged.
+
 ### Meters against tank (`MF_RECON_V1`, `patch_recon.py`)
 Needs `patch_fuel_push.py`. No database change.
 
