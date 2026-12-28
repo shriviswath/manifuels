@@ -7,6 +7,11 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Fresh start (`MF_RESET_AT`)
+The owner wiped the station's records on the server and a phone still holding the
+old ones uploaded them again. Each phone now drops records from before the cut-off
+once, on its next start. Later entries, staff, customers, prices and settings stay.
+
 ### Tank status and dips removed
 No database change. `dip_readings` stays in the database, unread.
 
