@@ -21,7 +21,6 @@ Ordered by what actually costs the business money, not by effort.
 | Price change | Split litres validated against the meter. Was unchecked — revenue was whatever was typed. |
 | Meters | Per-machine readings stored; carry-forward from the previous shift and a continuity check. |
 | Delete | Reverses stock and removes the ledger rows the shift created. |
-| Dip & Variation | Physical dip vs book stock, per tank, cumulative. |
 | Offline | Outbox queue with retry, "n unsent" chip, merge-not-replace sync. |
 | Egress | 5-minute fallback polling instead of 30-second full-table polling (~4 GB/month → negligible). |
 | PWA | Real `sw.js` and `manifest.json`. The blob-URL service worker never registered, so offline never worked. |

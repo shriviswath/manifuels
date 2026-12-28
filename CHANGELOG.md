@@ -7,6 +7,21 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Tank status and dips removed
+No database change. `dip_readings` stays in the database, unread.
+
+- **Gone:** the Dip & Variation page, the dashboard's live tank stock and "meters
+  against tank", the Order Advisor and its forecast, tank status on Fuel Loads, the
+  low-fuel, dip and variation alerts, the dip check in the audit checks, and the
+  assistant's tank answers. `db/025_low_fuel_push.sql` was never run and is deleted.
+- **The dashboard shows litres sold** of petrol and diesel instead: today, yesterday
+  and this month.
+- **Profit is unchanged.** Fuel is still costed from Fuel Loads and the opening
+  stock, so both stay. The stock register and the CA quantity note count from the
+  opening stock and no longer have dip columns.
+- The scripts that built these parts (`patch_dip_*`, `patch_tank_simple`,
+  `patch_atg_reverse`, `patch_recon`, `patch_fuel_push`) must not be run again.
+
 ### Nayara app stock box removed (`patch_remove_stock_box.py`)
 Needs `patch_recon.py`. No database change.
 
