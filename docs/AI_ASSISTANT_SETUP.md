@@ -8,7 +8,7 @@ and get the app's own figures back.
 **Cost:** nothing. It runs on Groq's free plan.
 **Time:** about 10 minutes, once. Nothing to do on the phones except update the app.
 
-The **⚡ buttons** in the assistant (TODAY, CREDIT, DUES, TANKS, ALERTS…) work as
+The **⚡ buttons** in the assistant (TODAY, CREDIT, DUES, ALERTS…) work as
 soon as the new `index.html` is live, before any of the steps below: they read
 the app directly and use no server. The steps below switch on the part that
 understands a typed question.
@@ -76,7 +76,6 @@ Open the app as an owner → **✦ ASK** (top of the screen, or in the menu) →
 | Profit, margins, petrol vs diesel, *why* profit moved | the same P&L engine as Reports (owners only) |
 | Who owes, who is overdue, one customer's account, credit given in a month split by petrol and diesel | the Credit Ledger |
 | What we owe suppliers | Fuel Loads and the Oil Register |
-| Tank levels, days left, when to order | the Order Advisor |
 | Oil and pack stock, anything needing attention | Oil Stock and the alert bell |
 | Staff pay for a month, expenses, tanker loads | Staff Register, shifts, Fuel Loads |
 | Audit checks — where money can leak | the CA workings' checks (owners only) |

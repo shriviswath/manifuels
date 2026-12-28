@@ -38,8 +38,6 @@ when the connection comes back.
 - **Shift locking.** A locked shift cannot be edited or deleted. Unlocking is owner-only, needs a reason and is logged.
 
 ### Stock
-- **Fuel tanks:** live book stock per tank, days of stock left, and an **order advisor** (what to order, when, and whether it fits). A low-fuel alert comes a set number of days ahead.
-- **Dip & variation:** physical dip against book stock, per tank and cumulative, flagged beyond a tolerance.
 - **Fuel loads:** bill calculation (basic ₹/KL, TN VAT, VAT/LST, lorry rent), landed cost per litre, supplier dues.
 - **Oil & lubricants:** counter stock, oil purchase register, 40 ml pack stock with minimum-level alerts, and loose oil drawn from opened bottles.
 
@@ -91,7 +89,7 @@ when the connection comes back.
 │ index.html — markup, CSS, JS     │            │ Postgres                     │
 │   │                              │  upsert    │  shift_records, ledger_*,    │
 │   ▼                              │ ─────────► │  stock_items, fuel_loads,    │
-│ localStorage  (device truth,     │            │  staff_*, dip_readings, …    │
+│ localStorage  (device truth,     │            │  staff_*, …                  │
 │   written first)                 │ ◄───────── │  row-level security          │
 │   │   └─ outbox → retried        │  merge by  │ Auth  (members, roles)       │
 │   ▼                              │  id + time │ Realtime (changes → phones)  │

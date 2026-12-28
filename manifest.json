@@ -57,19 +57,6 @@
       ]
     },
     {
-      "name": "Dip & Variation",
-      "short_name": "Dip",
-      "description": "Record a tank dip and see stock variation",
-      "url": "./index.html#dip",
-      "icons": [
-        {
-          "src": "./icon-192.png",
-          "sizes": "192x192",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
       "name": "Fuel Loads",
       "short_name": "Loads",
       "description": "View fuel load records",
