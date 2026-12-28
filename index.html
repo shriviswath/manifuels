@@ -478,6 +478,28 @@ function _mfClearDevice(note){
   location.reload();                                 // drops the copy in memory and on the hidden pages
 }
 
+// Fresh start: the owner wiped the station's records on the server. A sync
+// uploads whatever only this phone has, so a phone still holding the old ones
+// put them all back. Each phone drops them once, before anything reads them.
+// Entries made after the cut-off stay, sent or not. Staff, customers, prices
+// and settings stay; the item list comes back from the server with its stock.
+var MF_RESET_AT='2026-12-28T17:30:00.000Z';
+(function(){
+  if(localStorage.getItem('mf_reset')===MF_RESET_AT)return;
+  var cut=Date.parse(MF_RESET_AT);
+  var isNew=function(r){ return !!r&&(['savedAt','updatedAt','createdAt','created_at','ts','at'].some(function(f){
+    var t=typeof r[f]==='number'?r[f]:Date.parse(r[f]); return t>=cut; })
+    ||+r.id>=cut*1000); };                             // unstamped rows: _newId() is the time, in microseconds
+  ['fuelRecords','fuelLedger','fuelLedgerPayments','oilReg','fuelLoads','packReg','staffAttendance','staffPayments',
+   'ownerDrawings','mfNotes','pumpNotes','activityLogLocal','mf_outbox'].forEach(function(k){
+    var a; try{ a=JSON.parse(localStorage.getItem(k)||'[]'); }catch(e){ a=[]; }
+    localStorage.setItem(k,JSON.stringify(Array.isArray(a)?a.filter(isNew):[]));
+  });
+  localStorage.setItem('fuelStock','[]');
+  ['mf_led_sig','mf_stk_sig','mf_clean_sig'].forEach(function(k){ localStorage.removeItem(k); });
+  localStorage.setItem('mf_reset',MF_RESET_AT);
+})();
+
 // SHA-256 password hashing (matches the hash format in users table)
 async function sha256(s){
   const buf=new TextEncoder().encode(s);
