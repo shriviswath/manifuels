@@ -12,7 +12,7 @@ Works without a database change. `db/027_load_booking_push.sql`, run once, adds 
 notification for a closed phone.
 
 - **Load Advisor page, dashboard card and bell alert** for owners and managers: which
-  fuel to book, what size fits, and by when, 2 days before a tank goes below 2,500 L.
+  fuel to book and by when, 2 days before a tank goes below 2,500 L.
 - **Litres are worked out on paper**: starting litres + loads − sales + testing. Shifts
   not saved yet are estimated and named. Entering the real litres again corrects the
   drift and shows the gap. None of it touches the fuel costing or the profit.
