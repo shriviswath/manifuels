@@ -7,6 +7,17 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Load Advisor: tank status readings
+No database change.
+
+- **Enter the exact time of a tank reading.** A reading inside a shift splits that
+  shift by time, where before it had to be a shift change.
+- **Month till date** (optional) gives the usual sales a day from day one. It fades
+  out over the first 14 full days as the app learns from the shifts.
+- **The last two readings are checked against the entries between them**, once every
+  shift between is saved. With month till date it can tell a wrong shift entry from a
+  difference in the tank.
+
 ### Sales drop warning (`MF_SALESDROP_V1`)
 No database change.
 

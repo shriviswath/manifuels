@@ -2825,7 +2825,7 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
 
 <!-- ════ NOTES ════ -->
 <!-- ════ LOAD BOOKING ADVISOR — MF_LOADADV_V1 ════ -->
-<style>#page-advisor input[type=date]{background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:5px 9px;font-family:inherit;font-size:14px;color-scheme:dark}</style>
+<style>#page-advisor input[type=date],#page-advisor input[type=time]{background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:5px 9px;font-family:inherit;font-size:14px;color-scheme:dark}</style>
 <div class="page" id="page-advisor" style="padding:16px">
   <div style="max-width:1000px;margin:0 auto;display:flex;flex-direction:column;gap:12px">
     <div class="dash-card"><div class="dash-card-head"><div class="dash-card-title">WHICH LOAD TO BOOK</div></div><div id="adv_head"></div></div>
@@ -2842,12 +2842,15 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
     </div>
     <div class="dash-card">
       <div class="dash-card-head"><div class="dash-card-title">LITRES IN THE TANK</div></div>
-      <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:10px">Enter it once to start. Enter it again about once a week, because the worked out figure slowly drifts from the real tank. Read it at a shift change. A load entered for the same day counts as coming after 9 AM and before 6 PM. This does not change your profit.</div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:10px">Copy these from the machine’s Tank Status screen once to start, then whenever you can. The newer the reading, the closer the date. Enter the exact time of the reading. This does not change your profit.</div>
       <div class="fgrid">
-        <div><label class="flabel" for="adv_l_petrol" style="color:var(--petrol)">Petrol (litres)</label><input type="number" id="adv_l_petrol" min="0" inputmode="decimal"></div>
-        <div><label class="flabel" for="adv_l_diesel" style="color:var(--diesel)">Diesel (litres)</label><input type="number" id="adv_l_diesel" min="0" inputmode="decimal"></div>
+        <div><label class="flabel" for="adv_l_petrol" style="color:var(--petrol)">Petrol net volume (L)</label><input type="number" id="adv_l_petrol" min="0" step="0.01" inputmode="decimal"></div>
+        <div><label class="flabel" for="adv_l_diesel" style="color:var(--diesel)">Diesel net volume (L)</label><input type="number" id="adv_l_diesel" min="0" step="0.01" inputmode="decimal"></div>
+        <div><label class="flabel" for="adv_m_petrol" style="color:var(--petrol)">Petrol month till date (L)</label><input type="number" id="adv_m_petrol" min="0" step="0.01" inputmode="decimal"></div>
+        <div><label class="flabel" for="adv_m_diesel" style="color:var(--diesel)">Diesel month till date (L)</label><input type="number" id="adv_m_diesel" min="0" step="0.01" inputmode="decimal"></div>
         <div><label class="flabel" for="adv_at_date">Read on</label><input type="date" id="adv_at_date"></div>
-        <div><label class="flabel" for="adv_at_slot">At</label><select id="adv_at_slot"><option value="mid">9 AM shift change</option><option value="close">6 PM shift change</option></select></div>
+        <div><label class="flabel" for="adv_at_time">At</label><input type="time" id="adv_at_time"></div>
+        <div><label class="flabel" for="adv_at_inc">Load unloaded that day before it?</label><select id="adv_at_inc"><option value="0">No</option><option value="1">Yes, already in</option></select></div>
         <div class="fgrid-actions"><button class="save-btn" onclick="advSaveLitres()">SAVE LITRES</button></div>
       </div>
     </div>
@@ -2862,7 +2865,7 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
         <div><label class="flabel" for="adv_typ_hsd">Usual diesel sales a day (litres)</label><input type="number" id="adv_typ_hsd" min="0" inputmode="numeric"></div>
         <div class="fgrid-actions"><button class="save-btn" onclick="advSaveCfg()">SAVE SETTINGS</button></div>
       </div>
-      <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-top:10px">Usual sales are only used until 4 full days of shifts are saved. After that the app learns from your own shifts.</div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-top:10px">Usual sales a day are only used if no month till date is entered, until 4 full days of shifts are saved.</div>
     </details>
   </div>
 </div>
@@ -12270,17 +12273,57 @@ function advCfg(){
 // ── starting litres ──
 // The latest of: litres entered on this page, or the opening stock on Fuel
 // Loads. An opening dated before the fresh start belongs to the old records.
+// t = when they were read; inc = a load of that same day was already in them.
 function _advStart(type){
+  var at=function(o){ o.t=+_slotDateObj(o.slot==='open'?_slotShiftDays(o.date,-1):o.date,o.slot==='mid'?9:18); o.inc=o.slot!=='mid'; return o; };
   var s=_cfgMap('advStart').m[type]||null, asOf=_openingAsOf();
-  if(s&&!(isFinite(parseFloat(s.l))&&s.date))s=null;
+  if(s&&!isFinite(parseFloat(s.l)))s=null;
+  if(s)s=s.t?Object.assign({},s,{t:Date.parse(s.t)}):at(Object.assign({},s));
   if(asOf&&asOf>=_isoLocal(new Date(MF_RESET_AT))){
-    var o={l:(type==='MSD'?fuelOpeningMSD:fuelOpeningHSD)||0,date:asOf,slot:_openingAsOfSlot(),opening:true};
-    if(o.l>0&&(!s||_posCmp(o.date,_slotRank(o.slot),s.date,_slotRank(s.slot))>0))s=o;
+    var o=at({l:(type==='MSD'?fuelOpeningMSD:fuelOpeningHSD)||0,date:asOf,slot:_openingAsOfSlot(),opening:true});
+    if(o.l>0&&(!s||o.t>s.t))s=o;
   }
   return s;
 }
-function _advStartWhen(s){
-  return _dm(_slotDateObj(s.slot==='open'?_slotShiftDays(s.date,-1):s.date))+', '+(s.slot==='mid'?'9 AM':'6 PM');
+function _advStartWhen(s){ var d=new Date(s.t); return _dm(d)+', '+_hm(d); }
+
+// Everything between reading S and a moment. A reading taken inside a shift
+// splits that shift by time. With E (a later reading) it stops exactly there.
+function _advMoved(type,S,to,E){
+  var R=_advRate(type), out={loaded:0,sold:0,est:0,missing:[]}, by={}, d0=_isoLocal(new Date(S.t)), d1=_isoLocal(new Date(to));
+  records.forEach(function(r){ by[r.date+r.shift]=r; });
+  for(var i=0,s=mfSlotAt(new Date(S.t));i<3000&&+mfSlotStart(s)<=to;i++,s=mfNextSlot(s)){
+    var a=+mfSlotStart(s), b=+mfSlotEnd(s), r=by[s.date+s.shift];
+    // a shift saved a little before it ends counts whole
+    var part=((r&&!E?b:Math.min(b,to))-Math.max(a,S.t))/(b-a);
+    if(part<=0)continue;
+    if(r)out.sold+=_advSold(r,type)*part;
+    else{ if(R)out.est+=_advShiftL(R,s)*part; if(to-b>=3600*1000||(E&&part>0.05))out.missing.push(s); }
+  }
+  fuelLoads.forEach(function(l){
+    if(l.type!==type||l.date<d0||l.date>d1||(l.date===d0&&S.inc)||(E&&l.date===d1&&!E.inc))return;
+    out.loaded+=_flStockL(l);
+  });
+  return out;
+}
+
+// The last two readings against the entries between them. Only when every shift
+// between is saved; otherwise the gap would be the missing shift.
+function _advCheck(type,S){
+  var P=S&&S.prev; if(!P||!P.t)return null;
+  P=Object.assign({},P,{t:Date.parse(P.t)}); if(!(P.t<S.t))return null;
+  var m=_advMoved(type,P,S.t,S); if(m.missing.length)return {waiting:m.missing.length};
+  var a=new Date(P.t), b=new Date(S.t), out={sold:m.sold,gap:S.l-(P.l+m.loaded-m.sold)};
+  if(P.mtd>0&&S.mtd>=P.mtd&&a.getMonth()===b.getMonth()&&a.getFullYear()===b.getFullYear())out.machine=S.mtd-P.mtd;
+  out.limit=Math.max(100,m.sold*0.01);
+  return out;
+}
+// Usual sales from the machine's month till date, while shifts are few.
+function _advMonthRate(type){
+  var s=_cfgMap('advStart').m[type]; if(s&&!(s.mtd>0))s=s.prev;   // the last reading that had it
+  if(!s||!(s.mtd>0)||!s.t)return 0;
+  var d=new Date(s.t), days=(d-new Date(d.getFullYear(),d.getMonth(),1))/86400000;
+  return days>=3?s.mtd/days:0;
 }
 
 // ── usual sales ──
@@ -12291,7 +12334,7 @@ function _advRate(type,before){   // `before`: only what was known by then
   // Complete days only. A day with one shift saved would read as a slow day.
   var days=Object.keys(by).sort().filter(function(d){ return by[d].morning!=null&&by[d].night!=null; }).slice(-42)
     .map(function(d){ return {L:by[d].morning+by[d].night, m:by[d].morning, dow:_slotDateObj(d).getDay()}; });
-  var n=days.length, typ=advCfg()['typ'+type], fac=[1,1,1,1,1,1,1];
+  var n=days.length, mon=_advMonthRate(type), typ=mon||advCfg()['typ'+type], fade=mon?14:4, fac=[1,1,1,1,1,1,1];
   var sum=days.reduce(function(s,d){ return s+d.L; },0), avg=n?sum/n:0;
   if(!(avg>0)&&!typ)return null;
   if(n>=14&&avg>0)fac=fac.map(function(_,w){                // few Saturdays yet: lean towards an ordinary day
@@ -12301,7 +12344,7 @@ function _advRate(type,before){   // `before`: only what was known by then
   });
   var ws=0,ls=0; days.forEach(function(d,i){ var w=Math.pow(0.5,(n-1-i)/10); ws+=w; ls+=w*d.L/fac[d.dow]; });
   var L=n?ls/ws:0;
-  if(n<4&&typ)L=(L*n+typ*(4-n))/4;                          // the typed figure fades out over the first 4 days
+  if(n<fade&&typ)L=(L*n+typ*(fade-n))/fade;                 // the month's average fades out over 14 days, a typed guess over 4
   var sd=n>3?Math.sqrt(days.reduce(function(s,d){ return s+Math.pow(d.L/fac[d.dow]-L,2); },0)/(n-1)):0;
   var mean=function(a){ return a.reduce(function(s,d){ return s+d.L; },0)/a.length; };
   var trend=n>=14?mean(days.slice(-7))/(mean(days.slice(-14,-7))||1)-1:0;
@@ -12329,19 +12372,11 @@ function advFuel(type,now){
   now=now||new Date();
   var cfg=advCfg(), S=_advStart(type), R=_advRate(type), today=_isoLocal(now), out={type:type,start:S,rate:R};
   if(!S)return out;
-  // the shifts since the starting litres, up to the one running now
-  var cur=mfSlotAt(now), have={}, est=0, missing=[], s=S.slot==='mid'?{date:S.date,shift:'night'}
-        :S.slot==='close'?{date:_slotShiftDays(S.date,1),shift:'morning'}:{date:S.date,shift:'morning'};
+  var cur=mfSlotAt(now), have={}, mv=_advMoved(type,S,+now);
   records.forEach(function(r){ have[r.date+r.shift]=1; });
   var frac=function(x){ return Math.min(1,Math.max(0,(now-mfSlotStart(x))/(mfSlotEnd(x)-mfSlotStart(x)))); };
-  for(var i=0;i<3000&&mfSlotStart(s)<=now;i++,s=mfNextSlot(s)){
-    if(have[s.date+s.shift])continue;
-    if(R)est+=_advShiftL(R,s)*frac(s);
-    if(now-mfSlotEnd(s)>=3600*1000)missing.push(s);
-  }
-  var mv=_tankMovement(type,{date:S.date,rank:_slotRank(S.slot)},{date:cur.date>today?cur.date:today,rank:2});
-  out.loaded=mv.loaded; out.sold=mv.sold-mv.tested; out.est=est; out.missing=missing;
-  out.paper=S.l+mv.loaded-out.sold; out.level=out.paper-est;
+  out.loaded=mv.loaded; out.sold=mv.sold; out.est=mv.est; out.missing=mv.missing; out.check=_advCheck(type,S);
+  out.paper=S.l+mv.loaded-out.sold; out.level=out.paper-out.est;
   out.cap=type==='MSD'?tankCfg().capMSD:tankCfg().capHSD;
   var bk=_advBookings(type);
   out.overdue=bk.filter(function(o){ return String(o.expected)<today; });      // not counted: nobody knows when it comes
@@ -12382,9 +12417,9 @@ function loadAdvice(now){
   var F=MF_ADV_FUELS.map(function(f){ return advFuel(f[0],now); }), cfg=advCfg(), out={fuels:F,cfg:cfg,state:'ok',pick:null};
   var say=function(st,h,d){ out.state=st; out.head=h; out.detail=d; return out; };
   var no=F.filter(function(f){ return !f.start; });
-  if(no.length)return say('setup','Enter the litres in the tank to start','Type the petrol and diesel litres you have at a shift change. After that the app counts it down from your shifts and up from your loads.');
+  if(no.length)return say('setup','Enter the litres in the tank to start','Type the petrol and diesel litres from the tank status screen. After that the app counts it down from your shifts and up from your loads.');
   var noRate=F.filter(function(f){ return !f.low; });
-  if(noRate.length===F.length)return say('setup','No sales to learn from yet','Type your usual litres a day under Settings, or save both shifts of one day.');
+  if(noRate.length===F.length)return say('setup','No sales to learn from yet','Enter the month till date with the litres, or save both shifts of one day.');
   var L=F.filter(function(f){ return f.low; }).sort(function(a,b){ return a.low-b.low; }), a=L[0], b=L[1]||null;
   out.pick=a.type;
   var act=function(f){ return f.late?'ask':f.overdue.length?'chase':'book'; };
@@ -12437,6 +12472,14 @@ function _advBar(f,minL){
     '<div style="height:100%;border-radius:5px;width:'+p(f.level)+'%;background:'+(f.level<=minL?'var(--red)':'var(--'+(f.type==='MSD'?'petrol':'diesel')+')')+'"></div>'+
     '<div style="position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--red);left:'+p(minL)+'%"></div></div>';
 }
+function _advCheckHtml(f){
+  var c=f.check, div=function(col,t){ return '<div style="font-size:12px;color:var(--'+col+');line-height:1.6;margin-top:6px">'+t+'</div>'; };
+  if(c.waiting)return div('muted','The last two readings will be compared once '+c.waiting+' shift'+(c.waiting>1?'s':'')+' between them '+(c.waiting>1?'are':'is')+' saved.');
+  var off=Math.abs(c.gap)>c.limit, mo=c.machine!=null&&Math.abs(c.machine-c.sold)>c.limit;
+  if(mo)return div('diesel','⚠ Between the last two readings the machine sold '+_advL(c.machine)+' but the shifts say '+_advL(c.sold)+'. Check the shift entries first.');
+  if(!off)return div('muted','✓ Last two readings agree with the entries, within '+_advL(Math.abs(c.gap))+'.');
+  return div('diesel','⚠ The tank had '+_advL(Math.abs(c.gap))+(c.gap<0?' less':' more')+' than the entries say between the last two readings. Check the load litres and the reading times'+(c.machine!=null?'; the shifts agree with the machine':'')+'.');
+}
 function _advFuelHtml(f,cfg){
   var c=f.type==='MSD'?'petrol':'diesel', now=new Date();
   var h='<div class="dash-card"><div class="dash-card-head"><div class="dash-card-title" style="color:var(--'+c+')">'+_advName(f.type)+' ('+f.type+')</div></div>';
@@ -12453,11 +12496,12 @@ function _advFuelHtml(f,cfg){
     var note=[];
     if(f.rate.fac[hi]>=1.1)note.push(['Sundays','Mondays','Tuesdays','Wednesdays','Thursdays','Fridays','Saturdays'][hi]+' are your busiest, about '+_advL(f.rate.L*f.rate.fac[hi])+'.');
     if(Math.abs(f.rate.trend)>=0.15)note.push('Sales are '+(f.rate.trend>0?'up':'down')+' '+Math.round(Math.abs(f.rate.trend)*100)+'% on the week before.');
-    if(f.rate.n<14)note.push('Rough guess: only '+f.rate.n+' full day'+(f.rate.n===1?'':'s')+' of sales to learn from. It learns weekdays after 14.');
+    if(f.rate.n<14)note.push((_advMonthRate(f.type)?'Uses the machine’s month average with ':'Rough guess: only ')+f.rate.n+' full day'+(f.rate.n===1?'':'s')+' of your shifts. It learns weekdays after 14.');
     if(note.length)h+='<div style="font-size:12px;color:var(--muted);line-height:1.6;margin-top:6px">'+note.join(' ')+'</div>';
   } else h+='<div style="font-size:13px;color:var(--muted)">No sales to learn from yet.</div>';
   if(f.missing.length)h+='<div style="font-size:12px;color:var(--diesel);line-height:1.6;margin-top:6px">⚠ '+f.missing.length+' shift'+(f.missing.length>1?'s':'')+' not saved since the starting litres, first '+
     _esc(f.missing[0].shift+' of '+_dm(_slotDateObj(f.missing[0].date)))+'. Usual sales are used in their place.</div>';
+  if(f.check)h+=_advCheckHtml(f);
   h+='<details style="margin-top:8px;font-size:12px"><summary style="cursor:pointer;color:var(--muted)">How the litres are worked out</summary>'+
     row((f.start.opening?'Opening stock, ':'You entered, ')+_esc(_advStartWhen(f.start)),_advL(f.start.l))+
     row('Loads received since','+ '+_advL(f.loaded))+row('Sold in saved shifts','− '+_advL(f.sold))+
@@ -12480,8 +12524,8 @@ function renderAdvisor(){
   g('adv_booked').innerHTML=_advBookedHtml();
   // boxes: filled once, never while somebody is using them
   var put=function(id,v){ var e=g(id); if(e.dataset.shown===String(v)||(e.dataset.shown!=null&&e.value!==e.dataset.shown))return; e.value=v; e.dataset.shown=e.value; };
-  var last=mfPrevSlot(mfSlotAt(new Date()));                   // the shift change just gone
-  put('adv_at_date',last.date); put('adv_at_slot',last.shift==='night'?'close':'mid');
+  var nw=new Date();
+  put('adv_at_date',_isoLocal(nw)); put('adv_at_time',String(nw.getHours()).padStart(2,'0')+':'+String(nw.getMinutes()).padStart(2,'0'));
   put('adv_b_type',A.pick||'MSD');
   var e=new Date(); e.setDate(e.getDate()+Math.ceil(cfg.days)); put('adv_b_exp',_isoLocal(e));
   put('adv_min',cfg.minL); put('adv_days',cfg.days);
@@ -12501,25 +12545,32 @@ function _advAfter(msg){ renderAdvisor(); renderDashLoad(); if(typeof renderGlob
 
 function advSaveLitres(){
   if(!_alertCan()){ showToast('🔒 Only an owner or manager can set this'); return; }
-  var g=function(id){ return document.getElementById(id); }, date=g('adv_at_date').value, slot=g('adv_at_slot').value;
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){ showToast('Pick the date'); return; }
-  if(_slotDateObj(date,slot==='mid'?9:18)>new Date()){ showToast('That shift change has not happened yet'); return; }
+  var g=function(id){ return document.getElementById(id); }, date=g('adv_at_date').value, time=g('adv_at_time').value;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}/.test(time)){ showToast('Pick the date and time of the reading'); return; }
+  var t=new Date(date+'T'+time.slice(0,5)+':00'), inc=g('adv_at_inc').value==='1';
+  if(t-new Date()>60000){ showToast('That time has not come yet'); return; }
   var cap=tankCfg(), put=[], bad='';
-  MF_ADV_FUELS.forEach(function(x){ var raw=g('adv_l_'+x[2]).value.trim(); if(raw==='')return; var l=parseFloat(raw);
-    if(!(l>=0))bad='Enter the '+x[1].toLowerCase()+' litres as a number';
-    else if(l>cap['cap'+x[0]])bad=_advL(l)+' is more than the '+x[1].toLowerCase()+' tank holds ('+_advL(cap['cap'+x[0]])+')';
-    put.push([x[0],l]); });
+  MF_ADV_FUELS.forEach(function(x){ var nm=x[1].toLowerCase(), raw=g('adv_l_'+x[2]).value.trim(), mr=g('adv_m_'+x[2]).value.trim();
+    if(raw===''){ if(mr!=='')bad='Enter the '+nm+' litres too'; return; }
+    var l=parseFloat(raw), m=mr===''?null:parseFloat(mr);
+    if(!(l>=0))bad='Enter the '+nm+' litres as a number';
+    else if(l>cap['cap'+x[0]])bad=_advL(l)+' is more than the '+nm+' tank holds ('+_advL(cap['cap'+x[0]])+')';
+    else if(m!=null&&!(m>=0))bad='Enter the '+nm+' month till date as a number';
+    put.push([x[0],l,m]); });
   if(bad){ showToast(bad); return; }
   if(!put.length){ showToast('Enter the litres for petrol, diesel or both'); return; }
-  // what the app thought at that same moment
-  var said=put.map(function(p){ var s=_advStart(p[0]), was=null;
-    if(s&&_posCmp(s.date,_slotRank(s.slot),date,_slotRank(slot))<0){ var m=_tankMovement(p[0],{date:s.date,rank:_slotRank(s.slot)},{date:date,rank:_slotRank(slot)}); was=s.l+m.loaded-m.sold+m.tested; }
-    return {t:p[0],l:p[1],gap:was==null?null:Math.round(p[1]-was)}; });
-  said.forEach(function(x){ _cfgMapPut('advStart',x.t,{l:x.l,date:date,slot:slot,gap:x.gap,by:_currentUser.username||''}); });
-  logActivity('tank_litres','advisor','litres',said.map(function(x){ return x.t+' '+_advL(x.l)+(x.gap==null?'':' ('+(x.gap<0?'':'+')+x.gap+' L against the entries)'); }).join(', ')+' at '+date+' '+(slot==='mid'?'9 AM':'6 PM'));
-  MF_ADV_FUELS.forEach(function(x){ g('adv_l_'+x[2]).value=''; });
-  _advShown(['adv_at_date','adv_at_slot','adv_b_type']);
-  _advAfter('✓ Saved. '+said.map(function(x){ return x.gap==null?_advName(x.t)+' starts at '+_advL(x.l):_advName(x.t)+(Math.abs(x.gap)<1?' matched the entries':' was '+_advL(Math.abs(x.gap))+(x.gap<0?' less':' more')+' than the entries said'); }).join(', '));
+  var had=inc?null:put.map(function(p){ return fuelLoads.filter(function(l){ return l.type===p[0]&&l.date===date; })[0]; }).filter(Boolean)[0];
+  if(had&&!confirm('A '+_advName(had.type).toLowerCase()+' load of '+_advL(_flStockL(had))+' is entered for this day.\n\nOK = it was unloaded AFTER this reading.\nCancel = go back and choose "Yes, already in".'))return;
+  put.forEach(function(p){ var s=_cfgMap('advStart').m[p[0]], S=_advStart(p[0]), at=t.toISOString();
+    // the reading before this one, for the check between the two
+    var prev=S&&S.t<+t?{l:S.l,t:new Date(S.t).toISOString(),inc:!!S.inc,mtd:(!S.opening&&s&&s.mtd)||null}:(s&&s.prev&&Date.parse(s.prev.t)<+t?s.prev:null);
+    _cfgMapPut('advStart',p[0],{l:p[1],t:at,inc:inc,mtd:p[2],prev:prev,by:_currentUser.username||''}); });
+  var said=put.map(function(p){ return {t:p[0],l:p[1],c:_advCheck(p[0],_advStart(p[0]))}; });
+  logActivity('tank_litres','advisor','litres',said.map(function(x){ return x.t+' '+_advL(x.l)+(x.c&&x.c.gap!=null?' ('+(x.c.gap<0?'−':'+')+_advL(Math.abs(x.c.gap))+' against the entries)':''); }).join(', ')+' at '+date+' '+time.slice(0,5));
+  MF_ADV_FUELS.forEach(function(x){ g('adv_l_'+x[2]).value=''; g('adv_m_'+x[2]).value=''; });
+  g('adv_at_inc').value='0';
+  _advShown(['adv_at_date','adv_at_time','adv_b_type']);
+  _advAfter('✓ Saved. '+said.map(function(x){ return _advName(x.t)+' '+_advL(x.l)+(x.c&&x.c.gap!=null?(Math.abs(x.c.gap)<1?', as the entries said':', '+_advL(Math.abs(x.c.gap))+(x.c.gap<0?' less':' more')+' than the entries said'):''); }).join('. '));
 }
 function advBook(){
   if(!_alertCan()){ showToast('🔒 Only an owner or manager can note a booking'); return; }
