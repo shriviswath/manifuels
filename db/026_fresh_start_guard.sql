@@ -8,14 +8,16 @@ create or replace function mf_auth.skip_before_reset() returns trigger
 language plpgsql set search_path to '' as $f$
 declare
   cut constant timestamptz := '2026-12-28 17:30:00+00';   -- same moment as MF_RESET_AT in index.html
+  att_from constant date := '2026-12-01';                 -- December may be marked late, for salaries
   r jsonb := to_jsonb(new);
   old_row boolean;
 begin
   if TG_TABLE_NAME = 'shift_records' then
     old_row := (r->>'saved_at')::timestamptz < cut;
   elsif TG_TABLE_NAME = 'staff_attendance' then
-    -- carries no time of its own from the app, only the day it is for
-    old_row := (r->>'date')::date < (cut at time zone 'Asia/Kolkata')::date;
+    -- carries no time of its own from the app, only the day it is for;
+    -- every wiped mark is from October 2026 or earlier
+    old_row := (r->>'date')::date < att_from;
   else
     -- the app's ids are the time they were made, in microseconds; small ids come from a sequence
     old_row := (r->>'id')::bigint between 1000000000000000 and (extract(epoch from cut) * 1000000)::bigint - 1;

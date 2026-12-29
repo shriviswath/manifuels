@@ -12,7 +12,7 @@ The owner wiped the station's records on the server and a phone still holding th
 old ones uploaded them again. Each phone now drops records from before the cut-off
 once, on its next start. Later entries, staff, customers, prices and settings stay.
 A device on an old copy of the app still uploaded them, so `db/026_fresh_start_guard.sql`
-makes the server ignore them. Attendance for a day before 28 Dec 2026 is ignored too.
+makes the server ignore them. Attendance for a day before 1 Dec 2026 is ignored too.
 
 ### Tank status and dips removed
 No database change. `dip_readings` stays in the database, unread.
