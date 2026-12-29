@@ -122,15 +122,29 @@ self.addEventListener('fetch', e => {
     // 3 seconds the saved copy opens, and the download carries on so the next
     // open is up to date. On a normal connection nothing changes.
     const saved = () => caches.match('./index.html');
+    let fresh = null, done = false;
     const net = fetch(e.request).then(resp => {
       if (resp && resp.status === 200) {
         const clone = resp.clone();
+        fresh = resp.clone().text(); done = true;
         e.waitUntil(caches.open(CACHE).then(c => c.put('./index.html', clone)));
       }
       return resp;
     });
     e.waitUntil(net.catch(() => {}));
-    const slow = new Promise(res => setTimeout(res, SHELL_WAIT_MS)).then(saved).then(c => c || net);
+    // MF_BUGFIX_V2: when the saved copy was opened and the download then turns
+    // out to be a newer version, say so. Until now nothing did, and the old
+    // version could stay open for days.
+    const slow = new Promise(res => setTimeout(res, SHELL_WAIT_MS)).then(saved).then(c => {
+      if (!c || done) return c || net;
+      const old = c.clone();
+      e.waitUntil(net.then(async r => {
+        if (!r || r.status !== 200 || await fresh === await old.text()) return;
+        const page = e.resultingClientId && await self.clients.get(e.resultingClientId);
+        if (page) page.postMessage({ type: 'mf-new-copy' });
+      }).catch(() => {}));
+      return c;
+    });
     e.respondWith(
       Promise.race([net, slow]).catch(() => saved().then(cached => cached ||
         new Response('<h2 style="font-family:monospace;color:#00d4a0;background:#121212;padding:40px;margin:0;min-height:100vh">ManiFuels — offline, and no copy is cached yet. Open the app once with a connection.</h2>',
