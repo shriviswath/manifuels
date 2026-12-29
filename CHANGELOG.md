@@ -7,6 +7,22 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Bug fixes, second pass (`MF_BUGFIX_V2`)
+No database change.
+
+- **A cleared attendance mark came back.** With two phones open they deleted and
+  re-sent it to each other without stopping, and the shift could not be marked again
+  from another phone.
+- **Attendance before 28 Dec 2026** looked saved but the server skips it. The app now
+  says so instead of keeping it on one phone. The missing-marks list starts there too.
+- **Restoring a backup** lost the payment history, opening stock, its cost and the
+  settings, and said it replaced everything when it did not. It now adds what is
+  missing, keeps the newer of two copies, and asks before touching prices and settings.
+  Payments and settings are now in the backup file.
+- **Shifts wiped by the fresh start** are no longer reported as missing.
+- **Opening stock dated before the fresh start** raises an alert: profit is costed from it.
+- **An old copy opened on a weak signal** now offers RELOAD once the new version arrives.
+
 ### Shorter shift form (`MF_SHIFT_SHORT_V1`)
 No database change; totals, drafts and the saved shift are the same as before.
 
