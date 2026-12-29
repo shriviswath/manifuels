@@ -7,6 +7,23 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Opening Day page (`MF_OPENDAY_V1`)
+No database change. Owners and managers only.
+
+- **One page for every opening figure:** nozzle meters, loose oil and packs on the
+  counter, tank litres and cost, customer dues and advances, supplier dues, oil and
+  pack counts with their purchase price. It lists what is still missing, also under
+  the bell, until 14 days after the first real day.
+- **The sheet is kept in the settings**, field by field (`config.openDay`), so it
+  survives clearing the practice entries. "Put into the books" writes the ledger,
+  Oil Register, shelf counts, Pack Register and opening stock. Pressing it again adds
+  only what is not there and corrects what changed.
+- **The first shift opens with these readings** and a different opening is flagged.
+- **Oil sold from the opening shelf is costed** at the purchase price typed there.
+  Before, with no oil bill entered, its full selling price counted as profit.
+- When clearing entries, move `MF_RESET_AT` to that moment. The page relies on it to
+  know that shelf counts from before are no longer in the books.
+
 ### Bug fixes, second pass (`MF_BUGFIX_V2`)
 No database change.
 
