@@ -9,7 +9,8 @@
 -- time to book and one if the limit is reached. A load entered or a booking
 -- noted moves the times and resets it.
 --
--- Goes to owners and managers with "Time to book a load" on. Keeps the quiet
+-- Goes to owners and managers with tank messages on (category "dip"; add its
+-- label back to MF_PUSH_CATS in index.html when this is run). Keeps the quiet
 -- hours and the on/off switch. Touches no business table.
 --
 -- Run once in the Supabase SQL editor AFTER 015_notifications.sql.
