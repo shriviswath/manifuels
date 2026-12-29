@@ -487,7 +487,7 @@ var MF_RESET_AT='2026-12-28T17:30:00.000Z';
 // MF_BUGFIX_V2. The server ignores the same old rows without saying so
 // (db/026_fresh_start_guard.sql). Attendance goes by its day, because a mark
 // carries no time of its own; everything else goes by when it was made.
-var MF_ATT_FROM='2026-12-28';
+var MF_ATT_FROM='2026-12-01';   // earlier than the fresh start, so December salaries can be worked out
 function _mfSrvSkips(key,r){
   var cut=Date.parse(MF_RESET_AT);
   if(key==='fuelRecords')return Date.parse(r.savedAt)<cut;
@@ -5410,7 +5410,7 @@ function computeAlerts(){
   try{ if(typeof _receiptAlerts==='function')Array.prototype.push.apply(alerts,_receiptAlerts()); }catch(e){}
   try{ if(typeof _supplierDueAlerts==='function')Array.prototype.push.apply(alerts,_supplierDueAlerts()); }catch(e){}   // MF_OIL_V1
   // MF_BUGFIX_V2: the profit is costed from this figure.
-  if(_alertCan()&&(fuelOpeningMSD>0||fuelOpeningHSD>0)&&_openingAsOf()&&_openingAsOf()<MF_ATT_FROM)
+  if(_alertCan()&&(fuelOpeningMSD>0||fuelOpeningHSD>0)&&_openingAsOf()&&_openingAsOf()<_isoLocal(new Date(MF_RESET_AT)))
     alerts.push({type:'warn',icon:'⛽',title:'Opening fuel stock is still from '+_dm(_slotDateObj(_openingAsOf())),
       desc:'That is before the fresh start, so profit is worked out from old litres and cost. Unlock it in Fuel Loads and enter the litres and cost you started with.',action:'FIX',page:'fuelload'});
   try{ alerts.push(..._salesAlerts()); }catch(e){ console.warn('sales alert:',e); }   // MF_SALESDROP_V1
