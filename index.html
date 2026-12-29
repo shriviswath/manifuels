@@ -1971,6 +1971,8 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
             </select></div>
           <div><div class="flabel" id="lf_amt_label" style="margin-bottom:4px">CREDIT AMOUNT (₹)</div>
             <input type="number" id="lf_amt" placeholder="0" style="width:100%"></div>
+          <div id="lf_veh_box"><div class="flabel" style="margin-bottom:4px">VEHICLE NO.</div>
+            <input type="text" id="lf_veh" class="veh-inp" list="veh_list" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Vehicle number" placeholder="TN 38 AB 1234" style="width:100%;text-transform:uppercase"></div><!-- MF_VEHICLE_V1 -->
           <div class="fgrid-actions">
             <button class="save-btn" style="padding:6px 16px" onclick="submitLedgerEntry()">&#10003; ADD</button>
             <button class="btn btn-g" onclick="document.getElementById('ledger_form').style.display='none'">&#10005;</button>
@@ -1989,7 +1991,7 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
       <button class="range-btn" id="lp_3m"        onclick="setLedgerPeriod('3m')">LAST 3 MONTHS</button>
       <button class="range-btn" id="lp_year"      onclick="setLedgerPeriod('year')">THIS YEAR</button>
       <button class="range-btn" id="lp_all"       onclick="setLedgerPeriod('all')">ALL TIME</button>
-      <input type="text" id="led_search" placeholder="Search customer…" oninput="renderLedger()"
+      <input type="text" id="led_search" placeholder="Customer or vehicle no." oninput="renderLedger()"
         style="width:180px;height:32px;margin-left:auto">
       <!-- MF_LEDGER_SEARCH_V1 -->
       <select id="led_sort" onchange="try{localStorage.setItem('mf_led_sort',this.value)}catch(e){};renderLedger()"
@@ -2173,6 +2175,8 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
             </select></div>
           <div><div class="flabel" id="lf_amt_label2" style="margin-bottom:4px">CREDIT AMOUNT (₹)</div>
             <input type="number" id="lf_amt2" placeholder="0" style="width:100%"></div>
+          <div id="lf_veh_box2"><div class="flabel" style="margin-bottom:4px">VEHICLE NO.</div>
+            <input type="text" id="lf_veh2" class="veh-inp" list="veh_list" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Vehicle number" placeholder="TN 38 AB 1234" style="width:100%;text-transform:uppercase"></div><!-- MF_VEHICLE_V1 -->
           <div class="fgrid-actions">
             <button class="save-btn" style="padding:6px 16px" onclick="submitLedgerEntry2()">&#10003; ADD</button>
             <button class="btn btn-g" onclick="document.getElementById('ledger_form2').style.display='none'">&#10005;</button>
@@ -3114,7 +3118,7 @@ function generateCustomerInvoice(name){
   var lines=rows.map(function(e){
     var due=_r2((e.amount||0)-(e.paidBack||0));
     var part=(e.fuel&&e.fuel!=='Other'?e.fuel:'Fuel')+' supplied on credit \u2014 '+e.date+
-             (e.shift?' ('+e.shift+' shift)':'')+
+             (e.shift?' ('+e.shift+' shift)':'')+_vehTxt(e,' \u00b7 Vehicle ')+
              ((e.paidBack||0)>0?' \u00b7 part paid '+money(e.paidBack):'');
     return {desc:part,qty:1,unit:due,total:due};
   });
@@ -4012,7 +4016,7 @@ function _collectDraft(){
       var s=r.querySelector('.'+cls+'-name-sel'), i=r.querySelector('.'+cls+'-new-name');
       var isNew=!s||s.style.display==='none'||s.value==='__new__';
       out.push({name:isNew?(i?i.value:''):s.value, isNew:isNew,
-                fuel:(r.querySelector('.cred-fuel')||{}).value||'', amt:(r.querySelector('.'+cls+'-amt')||{}).value||''});
+                fuel:(r.querySelector('.cred-fuel')||{}).value||'', amt:(r.querySelector('.'+cls+'-amt')||{}).value||'', veh:(r.querySelector('.cred-veh')||{}).value||''});
     }); return out; };
   var ss={}; document.querySelectorAll('.ss-qty').forEach(function(e){ if(e.value)ss[e.dataset.id]=e.value; });
   var date=(document.getElementById('shiftDate')||{}).value||'';
@@ -4091,6 +4095,7 @@ function _applyDraft(d){
       else if(c.name){ if(s){s.value='__new__'; toggleNewCustInput(s,creditCount);} if(i){i.style.display='';i.value=c.name;} }
       if(c.fuel)(r.querySelector('.cred-fuel')||{}).value=c.fuel;
       (r.querySelector('.cred-amt')||{}).value=c.amt||'';
+      (r.querySelector('.cred-veh')||{}).value=_vehFmt(c.veh);   // MF_VEHICLE_V1
     });
     // collection rows
     var bl=document.getElementById('credback_list'); bl.innerHTML=''; credbackCount=0;
@@ -4184,7 +4189,7 @@ function _draftFromRecord(r){
   var _noted={};   // MF_PUMPNOTES_V1
   _pnPump(r).forEach(function(x){ if(x.l!=null)_noted[String(x.l)]=1; });
   var credits=ledger.filter(function(e){return e.shiftId===r.id&&(e.amount||0)>0&&!_noted[String(e.id)];})
-    .map(function(e){return {name:e.customer,isNew:false,fuel:e.fuel||'',amt:e.amount};});
+    .map(function(e){return {name:e.customer,isNew:false,fuel:e.fuel||'',amt:e.amount,veh:_veh(e)};});
   var byRef={}; (typeof _shiftPays==='function'?_shiftPays(r):[]).forEach(function(p){
     var k=p.ref||p.id; (byRef[k]=byRef[k]||{name:p.customer,isNew:false,amt:0}).amt=_r2(byRef[k].amt+(+p.amount||0)); });
   var ss={}, ssRate={}; (r.stockSold||[]).forEach(function(s){ ss[s.id]=s.qty; if(+s.rate>0)ssRate[s.id]=+s.rate; });
@@ -6691,6 +6696,7 @@ function addCredit(){
     </select>
     <input type="number" class="cred-amt" placeholder="&#8377; Amt" oninput="calc()" style="width:100%;min-width:0">
     <button class="rm-btn" onclick="document.getElementById('cr_${id}').remove();calc()">\u2715</button>
+    <input type="text" class="cred-veh veh-inp" list="veh_list" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Vehicle number" placeholder="Vehicle no. (TN 38 AB 1234)" style="grid-column:1/-1;width:100%;min-width:0;text-transform:uppercase">
     <div class="cred-limit-hint" style="grid-column:1/-1;font-family:'JetBrains Mono',monospace;font-size:10px;line-height:1.4"></div>
     <div class="cred-name-hint" style="grid-column:1/-1;font-family:'JetBrains Mono',monospace;font-size:10px;line-height:1.4"></div>`;
   document.getElementById('cred_list').appendChild(d);
@@ -6978,8 +6984,8 @@ function _doSaveShift(){
     const amt=amtEl?parseFloat(amtEl.value)||0:0;
     const fuelType=fuelEl?fuelEl.value:'MSD/HSD';
     if(name&&amt){
-      ledger.push({id:_newId(),date:shiftDate,customer:name,shift,fuel:fuelType,
-        amount:_r2(amt),paidBack:0,shiftId:_shiftIdStr});
+      ledger.push(_setVeh({id:_newId(),date:shiftDate,customer:name,shift,fuel:fuelType,
+        amount:_r2(amt),paidBack:0,shiftId:_shiftIdStr},(row.querySelector('.cred-veh')||{}).value));   // MF_VEHICLE_V1
     }
   });
   _pump=_pnIntoShift(_shiftIdStr,shiftDate,shift);   // MF_PUMPNOTES_V1
@@ -8410,7 +8416,7 @@ function _stmtTransactions(from,to){
       if((e.amount||0)<=0||e.kind==='advance'||e.kind==='adjust'||e.fuel==='ADJUST')return false;
       return e.shiftId?e.shiftId===r.id:(e.date===r.date&&e.shift===r.shift);
     }), csum=0;
-    crRows.forEach(function(e){ csum+=e.amount; push({dr:e.amount,desc:'Credit sale — '+e.customer,sub:(e.fuel||'')+' · to customer account, not cash'}); });
+    crRows.forEach(function(e){ csum+=e.amount; push({dr:e.amount,desc:'Credit sale — '+e.customer,sub:(e.fuel||'')+_vehTxt(e,' · ')+' · to customer account, not cash'}); });
     if((r.credit||0)-csum>0.5) push({dr:(r.credit||0)-csum,desc:'Credit sales — not in ledger',sub:'⚠ on the shift but no matching customer entry',warn:true});
     // Expenses paid out of the drawer
     var h=_recExpHeads(r), hs=0;
@@ -9915,6 +9921,7 @@ function onLfTypeChange(){
   const type=document.getElementById('lf_type').value;
   const lbl=document.getElementById('lf_amt_label');
   const hint=document.getElementById('lf_hint');
+  document.getElementById('lf_veh_box').style.display=type==='advance'?'none':'';   // MF_VEHICLE_V1
   if(type==='advance'){
     if(lbl)lbl.textContent='ADVANCE AMOUNT (₹)';
     if(hint)hint.innerHTML='<span style="color:var(--green)">▸ Advance: customer pays now, will buy fuel later. Will be deducted from future purchases.</span>';
@@ -9927,6 +9934,7 @@ function onLfTypeChange2(){
   const type=document.getElementById('lf_type2').value;
   const lbl=document.getElementById('lf_amt_label2');
   const hint=document.getElementById('lf_hint2');
+  document.getElementById('lf_veh_box2').style.display=type==='advance'?'none':'';   // MF_VEHICLE_V1
   if(type==='advance'){
     if(lbl)lbl.textContent='ADVANCE AMOUNT (₹)';
     if(hint)hint.innerHTML='<span style="color:var(--green)">▸ Advance: customer is paying now, balance will be used for future purchases.</span>';
@@ -9962,6 +9970,7 @@ function submitLedgerEntry(){
   if(type==='advance')amt=-Math.abs(amt);
   const date=(document.getElementById('lf_date')||{}).value||_isoLocal();
   const newEntry3={id:_newId(),date,customer:name,shift,fuel,amount:amt,paidBack:0,kind:type};
+  if(type!=='advance')_setVeh(newEntry3,document.getElementById('lf_veh').value);   // MF_VEHICLE_V1
   ledger.push(newEntry3);
   if(type==='advance')_recordManualAdvance(newEntry3);   // MF_LEDGER_V1
   _settleWithAdvance(name);
@@ -9972,6 +9981,7 @@ function submitLedgerEntry(){
   showToast(type==='advance'?'Advance recorded for '+name:'Credit entry added for '+name);
   document.getElementById('lf_name').value='';
   document.getElementById('lf_amt').value='';
+  document.getElementById('lf_veh').value='';
   document.getElementById('ledger_form').style.display='none';
 }
 
@@ -9996,6 +10006,7 @@ function submitLedgerEntry2(){
   if(type==='advance')amt=-Math.abs(amt);
   const date=(document.getElementById('lf_date2')||{}).value||_isoLocal();
   const newEntry2={id:_newId(),date,customer:currentLedgerCustomer,shift,fuel,amount:amt,paidBack:0,kind:type};
+  if(type!=='advance')_setVeh(newEntry2,document.getElementById('lf_veh2').value);   // MF_VEHICLE_V1
   ledger.push(newEntry2);
   if(type==='advance')_recordManualAdvance(newEntry2);   // MF_LEDGER_V1
   _settleWithAdvance(currentLedgerCustomer);
@@ -10004,6 +10015,7 @@ function submitLedgerEntry2(){
   if(typeof logActivity==='function')logActivity(type==='advance'?'add_advance':'add_credit','ledger',newEntry2.id,currentLedgerCustomer+' • ₹'+Math.abs(amt));
   refreshCreditSelects();refreshCredBackSelects();
   document.getElementById('lf_amt2').value='';
+  document.getElementById('lf_veh2').value='';
   document.getElementById('ledger_form2').style.display='none';
   openLedgerDetail(currentLedgerCustomer);
   showToast(type==='advance'?'Advance recorded':'Transaction added');
@@ -10220,7 +10232,8 @@ function renderLedger(){
 
     // Over a few years most customers are settled and only clutter the page.
     const _match=!_q||name.toLowerCase().indexOf(_q.trim().toLowerCase())>=0||
-      (typeof _normName==='function'&&_normName(name).indexOf(_normName(_q))>=0);   // MF_LEDGER_SEARCH_V1
+      (typeof _normName==='function'&&_normName(name).indexOf(_normName(_q))>=0)||   // MF_LEDGER_SEARCH_V1
+      (_vehNorm(_q).length>=3&&c.entries.some(function(e){return _veh(e).indexOf(_vehNorm(_q))>=0;}));   // MF_VEHICLE_V1
     if(!_match){ return; }
     // Searching by name always finds the customer, settled or not — hiding a
     // settled customer from a search looked exactly like the customer vanishing.
@@ -10414,7 +10427,7 @@ function openLedgerDetail(name){
     tr.id='ledger_tr_'+e.id;
     tr.innerHTML=`<td>${e.date} ${typeBadge}</td>
       <td><span class="badge b${e.shift==='morning'?'m':'n'}">${_esc(String(e.shift||'—').toUpperCase())}</span></td>
-      <td>${e.fuel}</td>
+      <td>${e.fuel}${_veh(e)?'<br><span class="led-veh" style="font-size:11px;white-space:nowrap">'+_vehTxt(e)+'</span>':''}</td>
       ${amtCell}
       ${paidCell}
       <td><span class="badge ${sc}">&#8377;${remaining.toLocaleString('en-IN')} ${balanceLabel}</span></td>
@@ -10714,6 +10727,42 @@ function _allCustomerNames(){
   return [...new Set(ledger.map(function(e){return e.customer;}).concat(Object.keys(customerProfiles||{})))]
     .filter(Boolean).sort(_nameCmp);
 }
+// MF_VEHICLE_V1: the vehicle a credit bill was for. Kept in the notes, as the
+// first part, [veh:TN38AB1234], so it syncs with the row and needs no new column.
+function _vehNorm(v){ return String(v==null?'':v).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12); }
+function _vehFmt(v){ v=_vehNorm(v); var m=/^([A-Z]{2})(\d{1,2})([A-Z]{0,3})(\d{4})$/.exec(v)||/^(\d{2})(BH)(\d{4})([A-Z]{1,2})$/.exec(v);
+  return m?m.slice(1).filter(Boolean).join(' '):v; }
+function _veh(e){ var m=/\[veh:([A-Z0-9]{1,12})\]/.exec(String((e&&e.notes)||'')); return m?m[1]:''; }
+function _vehTxt(e,before){ var v=_veh(e); return v?(before||'')+_vehFmt(v):''; }
+function _setVeh(e,v){
+  var rest=String(e.notes||'').split(' | ').filter(function(p){return p&&p.indexOf('[veh:')<0;});
+  v=_vehNorm(v); if(v)rest.unshift('[veh:'+v+']');
+  e.notes=rest.join(' | '); return e;
+}
+// This customer's vehicles, latest first, offered while typing. Never filled in
+// by itself: a wrong number on a bill is worse than none.
+function _vehOf(name){
+  var last={}, see=function(v,d){ if(v&&(!last[v]||String(d)>last[v]))last[v]=String(d); };
+  ledger.forEach(function(e){ if(e.customer===name)see(_veh(e),e.date); });
+  pumpNotes.forEach(function(n){ if(n.customer===name)see(_vehNorm(n.vehicle),n.date); });
+  return Object.keys(last).sort(function(a,b){return last[b].localeCompare(last[a])||a.localeCompare(b);}).slice(0,12);
+}
+function _vehWho(inp){
+  var row=inp.closest('.cred-row');
+  if(row){ var s=row.querySelector('.cred-name-sel'), i=row.querySelector('.cred-new-name');
+    return (s&&s.style.display!=='none'&&s.value!=='__new__')?s.value:(i?_clean(i.value):''); }
+  if(inp.id==='lf_veh')return _clean(document.getElementById('lf_name').value);
+  if(inp.id==='pn_veh')return _pnDraft?_pnDraft.customer:'';
+  return currentLedgerCustomer||'';
+}
+document.addEventListener('focusin',function(e){
+  var t=e.target; if(!t||!t.classList||!t.classList.contains('veh-inp'))return;
+  var dl=document.getElementById('veh_list'); if(!dl){ dl=document.createElement('datalist'); dl.id='veh_list'; document.body.appendChild(dl); }
+  dl.innerHTML=_vehOf(_vehWho(t)).map(function(v){return '<option value="'+_vehFmt(v)+'">';}).join('');
+});
+document.addEventListener('change',function(e){
+  var t=e.target; if(t&&t.classList&&t.classList.contains('veh-inp'))t.value=_vehFmt(t.value);
+});
 // Advance links, kept in the notes so they sync with the row:
 //   on a bill    [adv:<advance id>:<amount>]
 //   on an advance [used:<bill id>:<amount>]
@@ -10925,7 +10974,7 @@ function editLedgerEntry(id){
       <option${e.fuel==='MSD/HSD'?' selected':''}>MSD/HSD</option>
       <option${e.fuel==='Other'?' selected':''}>Other</option>
       ${['MSD','HSD','Oil','MSD/HSD','Other'].includes(e.fuel)?'':'<option selected>'+_esc(e.fuel||'')+'</option>'}
-    </select></td>
+    </select>${e.amount>0&&e.kind!=='adjust'?`<br><input type="text" id="ed_veh_${id}" class="veh-inp" list="veh_list" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Vehicle number" value="${_vehTxt(e)}" placeholder="Vehicle no." style="width:120px;margin-top:4px;padding:3px 6px;font-size:11px;text-transform:uppercase">`:''}</td>
     <td><input type="number" id="ed_amt_${id}" value="${e.amount}" style="width:90px;padding:3px 6px;font-size:11px"></td>
     <td style="font-size:11px;color:var(--muted)">&#8377;${(e.paidBack||0).toLocaleString('en-IN')}<br><span style="font-size:9px">changes only by payment / reversal</span></td>
     <td colspan="2">
@@ -10952,7 +11001,10 @@ function saveEditLedger(id){
   if(ns!==e.shift)ch.push('shift '+e.shift+' → '+ns);
   if(nf!==e.fuel)ch.push('fuel '+e.fuel+' → '+nf);
   if(na!==_r2(e.amount))ch.push('amount '+fmt(e.amount)+' → '+fmt(na));
+  const vi=document.getElementById('ed_veh_'+id), nv=vi?_vehNorm(vi.value):_veh(e);   // MF_VEHICLE_V1
+  if(nv!==_veh(e))ch.push('vehicle '+(_vehTxt(e)||'none')+' → '+(_vehFmt(nv)||'none'));
   if(!ch.length){openLedgerDetail(currentLedgerCustomer);return;}
+  if(nv!==_veh(e))_setVeh(e,nv);
   e.date=nd; e.shift=ns; e.fuel=nf; e.amount=na;
   if(typeof logActivity==='function')logActivity('edit_ledger','ledger',id,e.customer+' • '+ch.join(' • '));
   if(na>0)_settleWithAdvance(e.customer);
@@ -13484,7 +13536,7 @@ function exportPDF(){
           <thead><tr>${th(['DATE','SHIFT','FUEL TYPE','CREDIT AMOUNT','PAID BACK','BALANCE DUE'])}</tr></thead>
           <tbody>
             ${entries.map((e,i)=>`<tr style="background:${i%2===0?'#fff':'#f8f9fa'}">
-              ${td([e.date,e.shift?.toUpperCase(),e.fuel,fmtR(e.amount),fmtR(e.paidBack),`<span style="color:${_left(e)>0?'#c62828':'#2e7d32'};font-weight:700">${fmtR(_left(e))}</span>`])}
+              ${td([e.date,e.shift?.toUpperCase(),e.fuel+_vehTxt(e,' · '),fmtR(e.amount),fmtR(e.paidBack),`<span style="color:${_left(e)>0?'#c62828':'#2e7d32'};font-weight:700">${fmtR(_left(e))}</span>`])}
             </tr>`).join('')}
           </tbody>
         </table>
@@ -13674,7 +13726,7 @@ function generateCustomerStatement(name){
       }
     } else {
       dr=fmtR(e.amount); // Debit: customer took fuel on credit
-      desc=(e.fuel||'')+' on credit';
+      desc=(e.fuel||'')+' on credit'+(_veh(e)?'<br><b>'+_vehTxt(e)+'</b>':'');   // MF_VEHICLE_V1
       runningBal+=e.amount;
       totalCredit+=e.amount;
       if(e.paidBack>0){
@@ -14954,7 +15006,7 @@ async function _sbUpsertOpt(table,row,opt){
       if(!hit&&typeof _isMissingCol==='function'&&_isMissingCol(m))hit=cols[cols.length-1];
       if(!hit)break;
       _MF_OPTCOL[table+'.'+hit]=false; delete row[hit]; cols=cols.filter(function(c){ return c!==hit; });
-      console.warn(table+' has no '+hit+' column — apply db/020_staff_register.sql. That detail stays on this device until then.');
+      console.warn(table+' has no '+hit+' column — run the latest script for it in db/. That detail stays on this device until then.');
     }
   }
   await _sbUpsert(table,row);
@@ -15667,7 +15719,7 @@ function _pnOf(slot){
   var rec=records.find(function(r){return r.id===slot;});
   _pnPump(rec).forEach(function(x){
     if(have[String(x.n)]||_tombHas('pump_notes',x.n))return;
-    out.push({id:x.n,date:rec.date,shift:rec.shift,at:x.at,kind:x.k,customer:x.c||'',fuel:x.f||'Other',amount:+x.a||0,
+    out.push({id:x.n,date:rec.date,shift:rec.shift,at:x.at,kind:x.k,customer:x.c||'',vehicle:x.v||'',fuel:x.f||'Other',amount:+x.a||0,
               staffName:x.s||'',status:x.k==='owner_upi'?'confirmed':'',old:true});
   });
   return out.sort(function(a,b){return String(a.at||'').localeCompare(String(b.at||''));});
@@ -15694,19 +15746,20 @@ function _pnFollowLedger(rec){
     if(x.l==null)return;
     var e=ledger.find(function(y){return String(y.id)===String(x.l);}), n=pumpNotes.find(function(y){return String(y.id)===String(x.n);});
     if(!e)return;      // the note still says fuel was given; only REMOVE on the note undoes it
-    if(e.customer!==x.c||Math.abs((+e.amount||0)-(+x.a||0))>0.004){
-      x.c=e.customer; x.a=e.amount;
-      if(n){ n.customer=e.customer; n.amount=e.amount; _pnTouch(n); _pnSaveLS(); sbSavePumpNote(n); }
+    if(e.customer!==x.c||Math.abs((+e.amount||0)-(+x.a||0))>0.004||_veh(e)!==(x.v||'')){
+      x.c=e.customer; x.a=e.amount; x.v=_veh(e);
+      if(n){ n.customer=e.customer; n.amount=e.amount; n.vehicle=x.v; _pnTouch(n); _pnSaveLS(); sbSavePumpNote(n); }
     }
   });
 }
 function _pnBill(n,date,sh,slot){
   var e={id:_newId(),date:date,customer:n.customer,shift:sh,fuel:n.fuel,amount:_r2(+n.amount||0),paidBack:0,shiftId:slot,
          notes:'Noted at the pump'+(n.at?' '+_pnTime(n.at):'')+(n.staffName?' by '+n.staffName:'')};
+  _setVeh(e,n.vehicle);
   ledger.push(e);
   return e;
 }
-function _pnCopy(n,ledgerId){ return {n:n.id,l:ledgerId==null?null:ledgerId,k:n.kind,c:n.customer||'',f:n.fuel,a:_r2(+n.amount||0),at:n.at,s:n.staffName||''}; }
+function _pnCopy(n,ledgerId){ return {n:n.id,l:ledgerId==null?null:ledgerId,k:n.kind,c:n.customer||'',v:_vehNorm(n.vehicle),f:n.fuel,a:_r2(+n.amount||0),at:n.at,s:n.staffName||''}; }
 function _pnIntoShift(slot,date,sh){
   return _pnOf(slot).filter(_pnCounts).map(function(n){ return _pnCopy(n,n.kind==='credit'?_pnBill(n,date,sh,slot).id:null); });
 }
@@ -15814,14 +15867,14 @@ function _pnRegulars(){
 function pnOpen(kind){
   if(!_pnCanNote())return;
   var cur=mfSlotAt(), prev=mfPrevSlot(cur);
-  _pnDraft={kind:kind||'credit',customer:'',other:false,fuel:'',amount:'',staff:null,slot:cur,at:new Date().toISOString(),
+  _pnDraft={kind:kind||'credit',customer:'',other:false,vehicle:'',fuel:'',amount:'',staff:null,slot:cur,at:new Date().toISOString(),
     // Around the change of shift, or while the last one is still open, a fill can belong to it.
     slots:(!mfSlotSaved(prev)||new Date()-mfSlotEnd(prev)<3*3600*1000)?[cur,prev]:[cur], regs:_pnRegulars()};
   var o=document.getElementById('pn_sheet');
   if(!o){ o=document.createElement('div'); o.id='pn_sheet';
     o.addEventListener('click',function(e){ if(e.target===o){ pnClose(); return; }
       var b=e.target.closest('[data-k]'); if(b)_pnPick(b.dataset.k,b.dataset.v); });
-    o.addEventListener('input',function(e){ if(e.target.id==='pn_amt')_pnDraft.amount=e.target.value; if(e.target.id==='pn_name')_pnDraft.customer=e.target.value; _pnWarn(); });
+    o.addEventListener('input',function(e){ if(e.target.id==='pn_amt')_pnDraft.amount=e.target.value; if(e.target.id==='pn_name')_pnDraft.customer=e.target.value; if(e.target.id==='pn_veh')_pnDraft.vehicle=e.target.value; _pnWarn(); });
     document.body.appendChild(o); }
   o.style.display='flex'; _pnDrawSheet();
 }
@@ -15850,6 +15903,7 @@ function _pnDrawSheet(){
       d.regs.map(function(n){return b('cust',n,n,!d.other&&d.customer===n);}).join('')+b('other','','Someone else',d.other)+'</div>'+
     (d.other?'<input type="text" id="pn_name" list="pn_names" autocomplete="off" placeholder="Type the name" value="'+_esc(d.customer)+'"><datalist id="pn_names">'+
       _allCustomerNames().map(function(n){return '<option value="'+_esc(n)+'">';}).join('')+'</datalist>':'')+
+    (d.kind==='credit'?'<label class="pn-l" for="pn_veh">Vehicle number</label><input type="text" id="pn_veh" class="veh-inp" list="veh_list" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Vehicle number" placeholder="TN 38 AB 1234" style="text-transform:uppercase;margin-top:6px" value="'+_vehFmt(d.vehicle)+'">':'')+
     '<div class="pn-l">Fuel</div><div class="pn-c">'+b('fuel','MSD','Petrol',d.fuel==='MSD')+b('fuel','HSD','Diesel',d.fuel==='HSD')+b('fuel','Other','Oil / other',d.fuel==='Other')+'</div>'+
     '<label class="pn-l" for="pn_amt">Amount (₹)</label><input type="number" id="pn_amt" inputmode="decimal" min="0" step="0.01" placeholder="0" value="'+_esc(String(d.amount))+'">'+
     (staff.length?'<div class="pn-l">Who filled it</div><div class="pn-c">'+staff.map(function(s){return b('staff',String(s.id),s.name,String(d.staff)===String(s.id));}).join('')+'</div>':'')+
@@ -15880,7 +15934,7 @@ function pnSave(){
       if(s&&confirm('"'+name+'" looks like existing customer "'+s+'".\n\nOK = it is '+s+'\nCancel = a new customer "'+name+'"'))name=s; }
   }
   var st=staffList.find(function(x){return String(x.id)===String(d.staff);});
-  var n=_pnTouch({id:_newId(),at:d.at,date:d.slot.date,shift:d.slot.shift,kind:d.kind,customer:name,fuel:d.fuel,amount:amt,
+  var n=_pnTouch({id:_newId(),at:d.at,date:d.slot.date,shift:d.slot.shift,kind:d.kind,customer:name,vehicle:d.kind==='credit'?_vehNorm(d.vehicle):'',fuel:d.fuel,amount:amt,
     staffId:st?st.id:null,staffName:st?st.name:'',status:d.kind==='owner_upi'?'waiting':'',
     createdBy:_currentUser?_currentUser.username:'',createdAt:new Date().toISOString()});
   pumpNotes.push(n); _pnSaveLS(); sbSavePumpNote(n);
@@ -15903,12 +15957,12 @@ function _pnRow(n,acts){
     if(_pnLate(n))a+='<button type="button" class="pn-a on" onclick="pnAdd(\''+id+'\')">ADD TO SHIFT</button>';
     if((n.status!=='confirmed'||_isOwner)&&(!_pnInShift(n)||_ledgerCanEdit()))a+='<button type="button" class="pn-a" onclick="pnDelete(\''+id+'\')">REMOVE</button>';
   }
-  return '<div class="pn-r"><div class="pn-r1"><div>'+_esc(_pnWho(n))+'<div class="pn-t">'+_pnFuel(n.fuel)+' · '+st+(n.at?' · '+_pnTime(n.at):'')+(n.staffName?' · '+_esc(n.staffName):'')+tag+
+  return '<div class="pn-r"><div class="pn-r1"><div>'+_esc(_pnWho(n))+'<div class="pn-t">'+(n.vehicle?_vehFmt(n.vehicle)+' · ':'')+_pnFuel(n.fuel)+' · '+st+(n.at?' · '+_pnTime(n.at):'')+(n.staffName?' · '+_esc(n.staffName):'')+tag+
     (_pnLate(n)?' · <span class="pn-no">not in the saved shift</span>':'')+'</div></div><b'+(n.status==='refused'?' class="pn-off"':'')+'>'+fmt(n.amount)+'</b></div>'+(a?'<div class="pn-as">'+a+'</div>':'')+'</div>';
 }
 function _pnDrawForm(t){
   var box=document.getElementById('pn_form'); if(!box)return;
-  var sig=JSON.stringify([_curSlotId(),_pnCanNote(),_isOwner,t.list.map(function(n){return [n.id,n.kind,n.customer,n.fuel,n.amount,n.staffName,n.status,_pnLate(n),_pnInShift(n)];})]);
+  var sig=JSON.stringify([_curSlotId(),_pnCanNote(),_isOwner,t.list.map(function(n){return [n.id,n.kind,n.customer,n.vehicle,n.fuel,n.amount,n.staffName,n.status,_pnLate(n),_pnInShift(n)];})]);
   if(sig===_pnFormSig)return; _pnFormSig=sig;
   if(!_pnCanNote()&&!t.list.length){ box.style.display='none'; box.innerHTML=''; return; }
   box.style.display='';
@@ -15957,10 +16011,10 @@ function _pnRedraw(){
 // ── server ──
 function sbSavePumpNote(n){
   if(!_currentUser)return Promise.resolve();
-  return _sbUpsert('pump_notes',{id:n.id,user_id:_currentUser.id,at:n.at,date:n.date,shift:n.shift,kind:n.kind,customer:n.customer||'',
+  return _sbUpsertOpt('pump_notes',{id:n.id,user_id:_currentUser.id,at:n.at,date:n.date,shift:n.shift,kind:n.kind,customer:n.customer||'',
     fuel:n.fuel||'Other',amount:n.amount,staff_id:n.staffId==null?null:n.staffId,staff_name:n.staffName||'',status:n.status||'',
     confirmed_by:n.confirmedBy||null,confirmed_at:n.confirmedAt||null,created_by:n.createdBy||_currentUser.username,
-    created_at:n.createdAt||n.at,updated_at:n.updatedAt}).catch(console.error);
+    created_at:n.createdAt||n.at,updated_at:n.updatedAt,vehicle:n.vehicle||''},['vehicle']).catch(console.error);   // MF_VEHICLE_V1
 }
 async function sbLoadPumpNotes(){
   if(!_currentUser||!_supa)return;
@@ -15973,7 +16027,8 @@ async function sbLoadPumpNotes(){
     return;
   }
   if(!MF_PUMP_OK){ MF_PUMP_OK=true; localStorage.setItem('mf_pump_ok','1'); }
-  var remote=(r.data||[]).map(function(x){return {id:Number(x.id),at:x.at,date:x.date,shift:x.shift,kind:x.kind,customer:x.customer||'',fuel:x.fuel,
+  var remote=(r.data||[]).map(function(x){return {id:Number(x.id),at:x.at,date:x.date,shift:x.shift,kind:x.kind,customer:x.customer||'',
+    vehicle:'vehicle' in x?(x.vehicle||''):((_pnFind(x.id)||{}).vehicle||''),fuel:x.fuel,
     amount:+x.amount||0,staffId:x.staff_id,staffName:x.staff_name||'',status:x.status||'',confirmedBy:x.confirmed_by,confirmedAt:x.confirmed_at,
     createdBy:x.created_by,createdAt:x.created_at,updatedAt:x.updated_at};});
   // Older notes are not read back, so they must not look like "only on this phone".
@@ -16165,7 +16220,7 @@ function bulkPayPreview(){
   plan.rows.forEach(function(r){
     h+='<tr>'+
        '<td style="padding:2px 6px 2px 0;color:var(--muted)">'+_esc(String(r.entry.date||''))+'</td>'+
-       '<td style="padding:2px 6px;color:var(--muted)">'+_esc(String(r.entry.fuel||''))+'</td>'+
+       '<td style="padding:2px 6px;color:var(--muted)">'+_esc(String(r.entry.fuel||''))+_vehTxt(r.entry,' · ')+'</td>'+
        '<td style="padding:2px 6px;text-align:right">'+fmt(r.dueBefore)+'</td>'+
        '<td style="padding:2px 6px;text-align:right;color:var(--green)">&minus;'+fmt(r.applying)+'</td>'+
        '<td style="padding:2px 0 2px 6px;text-align:right;color:'+(r.dueAfter>0.005?'var(--red)':'var(--muted)')+'">'+

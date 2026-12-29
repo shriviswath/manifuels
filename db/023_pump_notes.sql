@@ -41,6 +41,8 @@ create table if not exists public.pump_notes (
   updated_at   timestamptz not null default now(),
   deleted_at   timestamptz
 );
+-- MF_VEHICLE_V1: also added when an earlier copy of this script was already run.
+alter table public.pump_notes add column if not exists vehicle text not null default '';
 create index if not exists pump_notes_date_idx on public.pump_notes (user_id, date desc);
 
 -- ── who may confirm ─────────────────────────────────────────────────────────

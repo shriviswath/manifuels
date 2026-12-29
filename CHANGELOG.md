@@ -7,6 +7,16 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Vehicle number on credit bills (`MF_VEHICLE_V1`)
+No database change for bills. The number is kept in the bill's notes, so it syncs as is.
+
+- **Typed with the credit** in the shift form, the Credit Ledger and the pump note.
+  Optional. The customer's earlier vehicles are offered, never filled in by themselves.
+- **Shown on** the customer's account, statement, invoice, full report, business
+  statement and the payment preview. Correcting it in the ledger is logged.
+- **The ledger search finds a customer by vehicle number**, from 3 characters.
+- `db/023_pump_notes.sql` now has a `vehicle` column. Safe to run again.
+
 ### Load booking advisor (`MF_LOADADV_V1`)
 Works without a database change. `db/027_load_booking_push.sql`, run once, adds the
 notification for a closed phone.
