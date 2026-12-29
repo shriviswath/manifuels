@@ -28,7 +28,6 @@ create table if not exists mf_alert.load_due(
   book_at timestamptz not null,
   low_at  timestamptz not null,
   min_l   numeric not null,
-  kl      numeric,                                 -- load that fits
   late    date,                                    -- a load is booked for this day, but it is late
   at      timestamptz not null default now()
 );
@@ -45,11 +44,11 @@ begin
       delete from mf_alert.load_due where fuel = t;
       continue;
     end if;
-    insert into mf_alert.load_due as f (fuel, book_at, low_at, min_l, kl, late, at)
+    insert into mf_alert.load_due as f (fuel, book_at, low_at, min_l, late, at)
     values (t, (j->>'book_at')::timestamptz, (j->>'low_at')::timestamptz, (j->>'min_l')::numeric,
-            (j->>'kl')::numeric, (j->>'late')::date, now())
+            (j->>'late')::date, now())
     on conflict (fuel) do update set book_at = excluded.book_at, low_at = excluded.low_at,
-      min_l = excluded.min_l, kl = excluded.kl, late = excluded.late, at = excluded.at;
+      min_l = excluded.min_l, late = excluded.late, at = excluded.at;
   end loop;
 end $$;
 revoke execute on function public.mf_load_forecast(jsonb) from public;
@@ -86,8 +85,7 @@ begin
                       else 'Book a ' || lower(nm) || ' load now' end,
         case when st = 'LOW' then nm || ' should be below ' || lim || ' by now.'
              else nm || ' goes below ' || lim || ' around ' || mf_alert.dshort((f.low_at at time zone 'Asia/Kolkata')::date) || '.' end ||
-          case when f.late is not null then ' The booked load was expected ' || mf_alert.dshort(f.late) || '.'
-               when f.kl is not null then ' ' || trim_scale(f.kl) || ' KL fits.' else '' end,
+          case when f.late is not null then ' The booked load was expected ' || mf_alert.dshort(f.late) || '.' else '' end,
         'advisor', 'load:' || f.fuel);
       n := n + 1;
     end if;
