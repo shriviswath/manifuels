@@ -992,6 +992,7 @@ initAuth();
   <div class="sidebar-nav">
     <div class="sidebar-section">OVERVIEW</div>
     <button class="nav-tab active" onclick="showPage('dashboard');closeMenu()"><span class="tab-icon">🏠</span>Dashboard</button>
+    <button class="nav-tab adv-only" style="display:none" onclick="showPage('opening');closeMenu()"><span class="tab-icon">📌</span>Opening Day</button><!-- MF_OPENDAY_V1 -->
     <button class="nav-tab" onclick="showPage('notes');closeMenu()"><span class="tab-icon">📝</span>Notes</button>
     <button class="nav-tab ai-only" onclick="closeMenu();mfAiOpen()"><span class="tab-icon">✦</span>Assistant</button><!-- MF_AI_V1 -->
     <div class="sidebar-section">SHIFT</div>
@@ -2885,6 +2886,28 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
   </div>
 </div>
 
+<!-- ════ OPENING DAY — MF_OPENDAY_V1 ════ -->
+<style>
+#page-opening input[type=date],#page-opening select{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:5px 9px;font-family:inherit;font-size:14px;color-scheme:dark}
+#page-opening input[type=number],#page-opening input[type=text]{width:100%;min-width:0}
+#page-opening input[readonly]{opacity:.7}
+#page-opening .dash-card{scroll-margin-top:90px}
+.od-top{grid-template-columns:minmax(0,1fr) auto}
+@media(max-width:560px){.od-top{grid-template-columns:1fr}.od-top .save-btn{flex:1}}
+.od-help{font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:10px}
+.od-head{font-size:18px;font-weight:700;margin-bottom:6px}
+.od-warn{font-size:12px;line-height:1.5;color:var(--diesel);margin-top:8px}
+.od-miss{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--border);color:var(--muted);font:inherit;font-size:13px;padding:8px 0;cursor:pointer}
+.od-miss b{color:var(--text)}
+.od-row{display:grid;grid-template-columns:minmax(0,1fr) 160px 120px 34px;gap:8px;align-items:center;margin-bottom:8px}
+#od_s .od-row{grid-template-columns:minmax(0,1fr) 120px 34px}
+.od-row.od-oil{grid-template-columns:minmax(0,1fr) 84px 92px;font-size:13px}
+.od-row small{display:block;color:var(--muted);font-size:11px}
+.od-foot{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:13px}
+@media(max-width:560px){#od_c .od-row{grid-template-columns:minmax(0,1fr) 110px 34px}#od_c .od-row input[type=text]{grid-column:1/-1}#od_c .od-row{padding-bottom:8px;border-bottom:1px solid var(--border)}}
+</style>
+<div class="page" id="page-opening" style="padding:16px"><div id="od_body" style="max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:12px"></div></div>
+
 <div class="page" id="page-notes" style="padding:16px">
   <div style="max-width:1000px;margin:0 auto">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:10px">
@@ -3547,6 +3570,7 @@ function _deviceConfig(){
     fuelOrders:  g('fuelOrders'),    // MF_LOADADV_V1: loads booked
     advStart:    g('advStart'),      // litres in the tank, as entered
     advCfg:      g('advCfg'),
+    openDay:     g('openDay'),       // MF_OPENDAY_V1: the opening figures sheet
     tankChart:   g('tankChart'),
     bizProfile:  (typeof bizProfile!=='undefined') ? bizProfile : g('bizProfile'),
     // Cost basis of the stock that was in the tank at the start, and whether
@@ -3619,7 +3643,7 @@ function _applyDeviceConfig(cfg){
   _cfgApplyIfNewer('monthTarget', cfg.monthTarget);   // MF_DASH_PULSE_V4
   _cfgApplyIfNewer('supplierCfg', cfg.supplierCfg);   // MF_OIL_V1
   _cfgApplyIfNewer('dipMeta', cfg.dipMeta);   // no longer used; kept as it is
-  if(typeof _cfgMapMerge==='function'){ _cfgMapMerge('fuelOrders', cfg.fuelOrders); _cfgMapMerge('advStart', cfg.advStart); }   // MF_LOADADV_V1
+  if(typeof _cfgMapMerge==='function'){ _cfgMapMerge('fuelOrders', cfg.fuelOrders); _cfgMapMerge('advStart', cfg.advStart); _cfgMapMerge('openDay', cfg.openDay); }   // MF_LOADADV_V1
   _cfgApplyIfNewer('advCfg', cfg.advCfg);
   _cfgApplyIfNewer('tankChart', cfg.tankChart);
   // Payroll rules must be identical everywhere or two owners compute two
@@ -4484,7 +4508,7 @@ const PAGE_LABELS={
   oilreg:'🧾 OIL REGISTER',fuelload:'⛽ FUEL LOADS',advisor:'🚛 LOAD ADVISOR',
   activity:'📜 ACTIVITY LOG',
   staff:'👥 STAFF REGISTER',drawings:'💼 OWNER DRAWINGS',
-  notes:'📝 NOTES'
+  notes:'📝 NOTES',opening:'📌 OPENING DAY'
 };
 const OWNER_ONLY_PAGES=['report','drawings','activity'];
 function showPage(p){
@@ -4492,7 +4516,7 @@ function showPage(p){
     if(typeof showToast==='function')showToast('🔒 Owner access only');
     p='dashboard';
   }
-  if(p==='advisor'&&!_alertCan()){ showToast('🔒 Owners and managers only'); p='dashboard'; }   // MF_LOADADV_V1
+  if((p==='advisor'||p==='opening')&&!_alertCan()){ showToast('🔒 Owners and managers only'); p='dashboard'; }   // MF_LOADADV_V1
   document.querySelectorAll('.page').forEach(el=>el.classList.remove('active'));
   document.querySelectorAll('.nav-tab').forEach(el=>el.classList.remove('active'));
   document.getElementById('page-'+p).classList.add('active');
@@ -4506,6 +4530,7 @@ function showPage(p){
     lbl.innerHTML=`<span>${parts[0]}</span> ${parts.slice(1).join(' ')}`;}
   if(p==='dashboard')renderDashboard();
   if(p==='advisor')renderAdvisor();
+  if(p==='opening')renderOpening();
   if(p==='entry'&&typeof mfOnEntryShown==='function')mfOnEntryShown();
   if(p==='entry'&&typeof renderPackStockHint==='function')setTimeout(renderPackStockHint,0);
   if(p==='tally')updateTally();
@@ -5062,6 +5087,15 @@ function _stockUnitCost(){
     if(!agg[k])agg[k]={q:0,c:0};
     agg[k].q+=q; agg[k].c+=b*q;
   });});
+  // MF_OPENDAY_V1: the bottles there on opening day were bought too.
+  const od=_odM();
+  Object.keys(od).forEach(function(id){
+    if(id.indexOf('oil')!==0)return;
+    const k=id.slice(3), q=_odVal(od[id],'q')||0, b=_odVal(od[id],'c')||0;
+    if(!(q>0&&b>0))return;
+    if(!agg[k])agg[k]={q:0,c:0};
+    agg[k].q+=q; agg[k].c+=b*q;
+  });
   const out={};
   Object.keys(agg).forEach(function(k){ if(agg[k].q>0) out[k]=agg[k].c/agg[k].q; });
   return out;
@@ -5174,7 +5208,7 @@ function _bottlesOpened(openL, prevCloseL, lpu){
 // Closing level of the last saved shift, so "how much was added" is answerable.
 function _lastLooseClose(){
   const d=document.getElementById('shiftDate')?.value||'';
-  const prior=records.filter(r=>r.meters&&r.meters.oil_cur!=null&&
+  const prior=_carryRecs().filter(r=>r.meters&&r.meters.oil_cur!=null&&
       (r.date<d||(r.date===d&&_shiftRank(r.shift)<_shiftRank(shift))))
     .sort((a,b)=>String(b.date).localeCompare(String(a.date))||
       (b.shift==='night'?1:-1)-(a.shift==='night'?1:-1));
@@ -5412,7 +5446,8 @@ function computeAlerts(){
   // MF_BUGFIX_V2: the profit is costed from this figure.
   if(_alertCan()&&(fuelOpeningMSD>0||fuelOpeningHSD>0)&&_openingAsOf()&&_openingAsOf()<_isoLocal(new Date(MF_RESET_AT)))
     alerts.push({type:'warn',icon:'⛽',title:'Opening fuel stock is still from '+_dm(_slotDateObj(_openingAsOf())),
-      desc:'That is before the fresh start, so profit is worked out from old litres and cost. Unlock it in Fuel Loads and enter the litres and cost you started with.',action:'FIX',page:'fuelload'});
+      desc:'That is before the fresh start, so profit is worked out from old litres and cost. Enter the litres and cost you start with on the Opening Day page.',action:'FIX',page:'opening'});
+  try{ alerts.push(..._odAlerts()); }catch(e){ console.warn('opening alert:',e); }   // MF_OPENDAY_V1
   try{ alerts.push(..._salesAlerts()); }catch(e){ console.warn('sales alert:',e); }   // MF_SALESDROP_V1
   const today=_todayISO();
 
@@ -5912,7 +5947,7 @@ function validateSplit(type,label){
 // checked it before because readings were never stored on the record.
 function _lastMeterClose(){
   const d=document.getElementById('shiftDate')?.value||'';
-  const prior=records.filter(r=>r.meters&&(r.date<d||(r.date===d&&_shiftRank(r.shift)<_shiftRank(shift))))
+  const prior=_carryRecs().filter(r=>r.meters&&(r.date<d||(r.date===d&&_shiftRank(r.shift)<_shiftRank(shift))))
     .sort((a,b)=>String(b.date).localeCompare(String(a.date))||
       (b.shift==='night'?1:-1)-(a.shift==='night'?1:-1));
   return prior.length?prior[0]:null;
@@ -6140,7 +6175,7 @@ function _pack40Hint(){
 // The saved shift immediately before the one on the form.
 function _prevShiftRec(){
   const d=document.getElementById('shiftDate')?.value||'';
-  const prior=records.filter(r=>r.date&&(r.date<d||(r.date===d&&_shiftRank(r.shift)<_shiftRank(shift))))
+  const prior=_carryRecs().filter(r=>r.date&&(r.date<d||(r.date===d&&_shiftRank(r.shift)<_shiftRank(shift))))
     .sort((a,b)=>String(b.date).localeCompare(String(a.date))||(_shiftRank(b.shift)-_shiftRank(a.shift)));
   return prior.length?prior[0]:null;
 }
@@ -6151,7 +6186,7 @@ function _packCloseInfo(size){
   const val=function(r){ if(!r.meters)return NaN; const v=sz===40?r.meters.pack_cur:(r.meters.packs&&r.meters.packs[sz]?r.meters.packs[sz].cur:null);
     return (v==null||v==='')?NaN:parseFloat(v); };
   const has=function(r){ return isFinite(val(r)); };
-  const prior=records.filter(r=>has(r)&&(r.date<d||(r.date===d&&_shiftRank(r.shift)<_shiftRank(shift))))
+  const prior=_carryRecs().filter(r=>has(r)&&(r.date<d||(r.date===d&&_shiftRank(r.shift)<_shiftRank(shift))))
     .sort((a,b)=>String(b.date).localeCompare(String(a.date))||(_shiftRank(b.shift)-_shiftRank(a.shift)));
   const prev=_prevShiftRec(), rec=prior.length?prior[0]:null;
   return {rec:rec, val:rec?val(rec):NaN, prev:prev, isPrev:!!(rec&&prev&&rec.id===prev.id)};
@@ -6197,7 +6232,7 @@ function _packExtraReadings(){
 // Last saved closing count for one extra pack size.
 function _lastPackCloseFor(size){
   const d=document.getElementById('shiftDate')?.value||'';
-  const prior=records.filter(r=>r.meters&&r.meters.packs&&r.meters.packs[size]&&r.meters.packs[size].cur!=null&&
+  const prior=_carryRecs().filter(r=>r.meters&&r.meters.packs&&r.meters.packs[size]&&r.meters.packs[size].cur!=null&&
       (r.date<d||(r.date===d&&_shiftRank(r.shift)<_shiftRank(shift))))
     .sort((a,b)=>String(b.date).localeCompare(String(a.date))||
       (b.shift==='night'?1:-1)-(a.shift==='night'?1:-1));
@@ -6206,7 +6241,7 @@ function _lastPackCloseFor(size){
 // Closing packs of the shift before this one, for the carry-forward.
 function _lastPackClose(){
   const d=document.getElementById('shiftDate')?.value||'';
-  const prior=records.filter(r=>r.meters&&r.meters.pack_cur!=null&&
+  const prior=_carryRecs().filter(r=>r.meters&&r.meters.pack_cur!=null&&
       (r.date<d||(r.date===d&&_shiftRank(r.shift)<_shiftRank(shift))))
     .sort((a,b)=>String(b.date).localeCompare(String(a.date))||
       (b.shift==='night'?1:-1)-(a.shift==='night'?1:-1));
@@ -12275,6 +12310,311 @@ function saveOpeningNow(){
 }
 
 // ══════════════════════════════════════════════════════════════════
+// OPENING DAY — MF_OPENDAY_V1
+//
+// Every figure the station starts with, on one page. What is typed is kept as a
+// sheet in the settings (app_settings.config.openDay), field by field, so it
+// survives clearing the practice entries. "Put into the books" copies it to the
+// ledger, the supplier dues, the shelf counts and the opening stock. It can be
+// pressed again: it only adds what is not there and corrects what changed.
+//
+// Whether a figure is in the books is always read from the books themselves,
+// never remembered, so after a clearing the page asks for it again.
+// ══════════════════════════════════════════════════════════════════
+var MF_FIRST_DAY='2027-01-01';          // real use starts with the Morning shift of this day
+var _OD_NOZ=[['msd1','Petrol machine 1'],['msd2','Petrol machine 2'],['hsd1','Diesel machine 1'],['hsd2','Diesel machine 2']];
+function _odM(){ return _cfgMap('openDay').m; }
+function _odPut(id,patch){ _cfgMapPut('openDay',id,Object.assign({},_odM()[id]||{},patch)); }
+function _odVal(o,f){ var x=o&&o[f||'v']; if(x==null||x==='')return null; x=parseFloat(x); return isFinite(x)&&x>=0?x:null; }
+function _odFirst(){ var o=_odM().first; return o&&/^\d{4}-\d{2}-\d{2}$/.test(o.v||'')?o.v:MF_FIRST_DAY; }
+function _odEve(){ return _slotShiftDays(_odFirst(),-1); }
+function _odSizes(){ return [40].concat(packSizesConfig.filter(function(p){ return p.enabled&&+p.size!==40; }).map(function(p){ return +p.size; })); }
+function _odRows(kind){ var m=_odM(); return Object.keys(m).filter(function(k){ return k.charAt(0)===kind&&/^.\d+$/.test(k)&&!m[k].del; }).sort()
+  .map(function(k){ return Object.assign({key:k},m[k]); }); }
+
+// The readings the first shift starts from, shaped like a saved shift that
+// closed just before it. It comes first, so it wins over a practice shift.
+function _odRec(){
+  var m=_odM(), M={}, packs={}, any=false;
+  _OD_NOZ.forEach(function(n){ var x=_odVal(m[n[0]]); if(x>0){ M[n[0]+'_cur']=x; any=true; } });
+  var j=_odVal(m.jar); if(j!=null){ M.oil_cur=j; any=true; }
+  _odSizes().forEach(function(sz){ var x=_odVal(m['ctr'+sz]); if(x==null)return; any=true; if(sz===40)M.pack_cur=x; else packs[sz]={cur:x}; });
+  if(!any)return null;
+  M.packs=packs;
+  return {id:'Opening Day',date:_odEve(),shift:'night',meters:M};
+}
+function _carryRecs(){ var o=null; try{ o=_odRec(); }catch(e){} return o?[o].concat(records):records; }
+
+// ── what is in the books ──
+function _odCust(row){
+  var e=row.pid?_byIntId(row.pid):null; if(e)return e;
+  var used={}; _odRows('c').forEach(function(r){ if(r.pid&&r.key!==row.key)used[String(r.pid)]=1; });
+  return ledger.find(function(x){ return /^Opening balance/.test(x.notes||'')&&_normName(x.customer)===_normName(row.n)&&!used[String(_intId(x.id))]; })||null;
+}
+function _odSup(row){
+  var i=row.pid?oilReg.find(function(x){ return String(x.id)===String(row.pid); }):null; if(i)return i;
+  var used={}; _odRows('s').forEach(function(r){ if(r.pid&&r.key!==row.key)used[String(r.pid)]=1; });
+  return oilReg.find(function(x){ return x.inv==='OPENING'&&_normName(x.company)===_normName(row.n)&&!used[String(x.id)]; })||null;
+}
+// Last opening count written on a stock item since the fresh start.
+function _odStk(item){
+  var a=(item.adjustments||[]).filter(function(x){ return x.open!=null&&Date.parse(x.at)>=Date.parse(MF_RESET_AT); });
+  return a.length?a[a.length-1].open:null;
+}
+function _odPack(sz){ return packReg.find(function(p){ return p.notes==='Opening count'&&+(p.size||40)===sz; })||null; }
+function _odFuel(){
+  var m=_odM(), f={msdL:_odVal(m.msdL),msdC:_odVal(m.msdC),hsdL:_odVal(m.hsdL),hsdC:_odVal(m.hsdC)};
+  f.full=f.msdL!=null&&f.hsdL!=null&&(f.msdC>0||f.msdL===0)&&(f.hsdC>0||f.hsdL===0);
+  f.posted=f.full&&_openingAsOf()===_odFirst()&&_openingAsOfSlot()==='open'&&Math.abs(fuelOpeningMSD-f.msdL)<0.001&&Math.abs(fuelOpeningHSD-f.hsdL)<0.001&&
+    Math.abs(openingCost('MSD')-(f.msdC||0))<0.001&&Math.abs(openingCost('HSD')-(f.hsdC||0))<0.001;
+  return f;
+}
+
+// One pass over the sheet: per section what is missing, what is typed but not
+// in the books, and what looks wrong.
+function _odCheck(){
+  var m=_odM(), S={}, sec=function(k,name){ return S[k]={k:k,name:name,miss:[],post:0,warn:[],n:0}; }, s;
+  var need=function(s,id,label){ if(_odVal(m[id])==null)s.miss.push(label); else s.n++; };
+  s=sec('meter','Meter readings');
+  _OD_NOZ.forEach(function(n){ need(s,n[0],n[1]); });
+  need(s,'jar','Loose oil in the jar');
+  _odSizes().forEach(function(z){ need(s,'ctr'+z,z+' ml packs on the counter'); });
+  // against the last saved shift that ends by then: a meter does not run back
+  var last=records.filter(function(r){ return r.meters&&r.date<_odFirst(); }).sort(function(a,b){ return mfSlotEnd(b)-mfSlotEnd(a); })[0];
+  if(last)_OD_NOZ.forEach(function(n){ var a=_odVal(m[n[0]]), b=parseFloat(last.meters[n[0]+'_cur']);
+    if(a>0&&b>0&&a<b-0.5)s.warn.push(n[1]+' is lower than the '+_slotTxt(last)+' closing of '+b+'. A meter does not run back.');
+    else if(a>0&&b>0&&a>b+20000)s.warn.push(n[1]+' is '+Math.round(a-b).toLocaleString('en-IN')+' L above the '+_slotTxt(last)+' closing. Check the digits.'); });
+
+  s=sec('fuel','Fuel in the tanks'); var F=_odFuel(), rates={}; try{ rates=JSON.parse(localStorage.getItem('fuelRates')||'{}')||{}; }catch(e){}
+  [['msd','Petrol',tankCfg().capMSD],['hsd','Diesel',tankCfg().capHSD]].forEach(function(x){
+    need(s,x[0]+'L',x[1]+' litres'); if(F[x[0]+'L']===0)return;
+    if(F[x[0]+'C']>0)s.n++; else s.miss.push(x[1]+' cost a litre');
+    if(F[x[0]+'L']>x[2])s.warn.push(x[1]+' is more than the '+(+x[2]).toLocaleString('en-IN')+' L tank holds.');
+    var c=F[x[0]+'C'], r=parseFloat(rates[x[0]])||0;
+    if(c>0&&r>0&&(c>=r||c<r*0.85))s.warn.push(x[1]+' cost ₹'+c+' against a pump price of ₹'+r+'. '+(c>=r?'Every litre would show a loss.':'Profit would look too high.')+' Check it.');
+  });
+  if(F.full&&!F.posted)s.post=1;
+
+  var people=function(k,name,kind,none,find,noneTxt){
+    var s=sec(k,name), rows=_odRows(kind), seen={};
+    if(!rows.length&&!(m[none]&&m[none].v))s.miss.push(noneTxt);
+    rows.forEach(function(r){
+      var hit=find(r), nm=hit?(hit.customer||hit.company):r.n, a=_odVal(r);
+      if(!String(nm||'').trim()){ s.miss.push(a!=null?'Name for ₹'+a.toLocaleString('en-IN'):'Name on an empty line'); return; }
+      if(!(a>0)){ s.miss.push('Amount for '+nm); return; }
+      var key=_normName(nm); if(seen[key]){ s.warn.push(nm+' is on two lines. Put the total on one; the second is not saved.'); r.dup=1; return; } seen[key]=1;
+      s.n++; if(!hit||Math.abs(Math.abs(hit.amount!=null?hit.amount:hit.totalCost)-a)>0.004||(kind==='c'&&(hit.amount<0)!==!!r.adv))s.post++;
+    });
+  };
+  people('cust','What customers owe','c','nocust',_odCust,'Customers who owe, or tick “nobody owes”');
+  people('sup','What you owe suppliers','s','nosup',_odSup,'Suppliers you owe, or tick “I owe nobody”');
+
+  s=sec('oil','Oil and packs'); var noQ=[], noC=[];
+  stock.forEach(function(x){ var o=m['oil'+x.id], q=_odVal(o,'q');
+    if(q==null){ noQ.push(x.name); return; } s.n++;
+    if(q>0&&!(_odVal(o,'c')>0))noC.push(x.name);
+    if(_odStk(x)!==Math.round(q))s.post++; });
+  _odSizes().forEach(function(z){ var o=m['pack'+z], q=_odVal(o,'q'), p=_odPack(z), ctr=_odVal(m['ctr'+z]);
+    if(q==null){ noQ.push(z+' ml packs'); return; } s.n++;
+    if(q>0&&!(_odVal(o,'c')>0))noC.push(z+' ml packs');
+    if(ctr!=null&&ctr>q)s.warn.push(z+' ml packs: '+ctr+' on the counter but only '+q+' in all.');
+    if(!p||+p.qty!==Math.round(q)||Math.abs((+p.cost||0)-(_odVal(o,'c')||0))>0.004)s.post++; });
+  var few=function(a,t){ if(a.length)s.miss.push(a.length>2?t+' of '+a.length+' items':t+' of '+a.join(' and ')); };
+  few(noQ,'Count'); few(noC,'Purchase price');
+
+  var L=Object.keys(S).map(function(k){ return S[k]; }), out={sec:S,list:L,date:[]};
+  if(_odFirst()<_isoLocal(new Date(MF_RESET_AT)))out.date.push('The first day is before the last clearing of entries. Set it to the day you really start.');
+  out.miss=L.reduce(function(n,s){ return n+s.miss.length; },0)+out.date.length;
+  out.post=L.reduce(function(n,s){ return n+s.post; },0);
+  out.n=L.reduce(function(n,s){ return n+s.n; },0);
+  return out;
+}
+
+// ── the page ──
+function _odInput(id,f,o,label,x){
+  x=x||{}; var v=o&&o[f]!=null?o[f]:'';
+  return '<input type="number" min="0" step="any" inputmode="decimal" id="od_'+id+'_'+f+'" value="'+_esc(String(v))+'" aria-label="'+_esc(label)+'" placeholder="'+(x.ph||'')+'" oninput="odType(\''+id+'\',\''+f+'\',this.value)">';
+}
+function _odField(id,label,col,ph){ return '<div><label class="flabel" for="od_'+id+'_v"'+(col?' style="color:var(--'+col+')"':'')+'>'+_esc(label)+'</label>'+_odInput(id,'v',_odM()[id],label,{ph:ph})+'</div>'; }
+function _odCard(k,help,body){ return '<div class="dash-card" id="od_sec_'+k+'"><div class="dash-card-head"><div class="dash-card-title">'+_esc({meter:'1. Meters and counter',fuel:'2. Fuel in the tanks',cust:'3. What customers owe you',sup:'4. What you owe suppliers',oil:'5. Oil and packs'}[k])+
+  '</div><span id="od_st_'+k+'" style="font-size:12px;font-weight:600"></span></div><div class="od-help">'+help+'</div>'+body+'<div id="od_warn_'+k+'"></div></div>'; }
+function _odPeople(kind){
+  var none=kind==='c'?'nocust':'nosup', rows=_odRows(kind), m=_odM();
+  return rows.map(function(r){
+    var hit=(kind==='c'?_odCust:_odSup)(r), nm=hit?(hit.customer||hit.company):(r.n||'');
+    return '<div class="od-row"><input type="text" id="od_'+r.key+'_n" value="'+_esc(nm)+'" aria-label="Name" placeholder="'+(kind==='c'?'Customer':'Supplier')+'"'+(hit?' readonly title="Already in the books. Rename it there."':'')+(kind==='c'?' list="od_names"':'')+
+      ' oninput="odType(\''+r.key+'\',\'n\',this.value)">'+
+      (kind==='c'?'<select id="od_'+r.key+'_adv" aria-label="Owes me or paid in advance" onchange="odType(\''+r.key+'\',\'adv\',this.value===\'1\'?1:0)"><option value="0">owes me</option><option value="1"'+(r.adv?' selected':'')+'>paid in advance</option></select>':'')+
+      _odInput(r.key,'v',r,'Amount for '+(nm||'this line'),{ph:'₹'})+'<button class="rm-btn" aria-label="Remove '+_esc(nm||'this line')+'" onclick="odRemove(\''+r.key+'\')">✕</button></div>';
+  }).join('')+'<div class="od-foot"><button class="btn btn-g" onclick="odAdd(\''+kind+'\')">+ ADD '+(kind==='c'?'CUSTOMER':'SUPPLIER')+'</button>'+
+    (rows.length?'':'<label><input type="checkbox" id="od_'+none+'" '+(m[none]&&m[none].v?'checked ':'')+'onchange="odType(\''+none+'\',\'v\',this.checked?1:0)"> '+(kind==='c'?'Nobody owes me':'I owe nobody')+'</label>')+'</div>';
+}
+function renderOpening(){
+  var el=document.getElementById('od_body'); if(!el)return;
+  var m=_odM(), eve=_dm(_slotDateObj(_odEve()));
+  var oil=function(id,name,sub){ return '<div class="od-row od-oil"><span>'+_esc(name)+(sub?'<small>'+_esc(sub)+'</small>':'')+'</span>'+_odInput(id,'q',m[id],'Count of '+name,{ph:'count'})+_odInput(id,'c',m[id],'Purchase price of one '+name,{ph:'₹ each'})+'</div>'; };
+  el.innerHTML='<div class="dash-card"><div id="od_sum"></div>'+
+      '<div class="fgrid od-top" style="margin-top:12px"><div><label class="flabel" for="od_first">First real day (Morning shift)</label><input type="date" id="od_first" value="'+_odFirst()+'" onchange="odSetFirst(this.value)"></div>'+
+      '<div class="fgrid-actions"><button class="save-btn" onclick="odPost()">PUT INTO THE BOOKS</button></div></div>'+
+      '<div class="od-help" style="margin:10px 0 0">Take every figure at 6 PM on '+eve+', when that shift begins. What you type is saved as you type, on every phone, and stays when practice entries are cleared.</div></div>'+
+    _odCard('meter','The first shift opens with these. Nothing to press for these.',
+      '<div class="fgrid">'+_OD_NOZ.map(function(n){ return _odField(n[0],n[1],n[0].charAt(0)==='m'?'petrol':'diesel','closing reading'); }).join('')+
+      _odField('jar','Loose oil in the jar (litres)')+_odSizes().map(function(z){ return _odField('ctr'+z,z+' ml packs on the counter'); }).join('')+'</div>'+
+      '<div class="od-foot"><button class="btn btn-g" onclick="odFromShift()">COPY FROM THE LAST SAVED SHIFT</button></div>')+
+    _odCard('fuel','Litres from the machine’s Tank Status screen. Cost is what that fuel cost you landed: bill, VAT and lorry, divided by the litres. Profit is worked out from it.',
+      '<div class="fgrid">'+_odField('msdL','Petrol litres','petrol')+_odField('msdC','Petrol cost a litre (₹)','petrol')+_odField('hsdL','Diesel litres','diesel')+_odField('hsdC','Diesel cost a litre (₹)','diesel')+'</div>')+
+    _odCard('cust','One line for each customer, with the total. It becomes one bill dated '+eve+' in the Credit Ledger.',
+      '<datalist id="od_names">'+_allCustomerNames().map(function(n){ return '<option value="'+_esc(n)+'">'; }).join('')+'</datalist><div id="od_c">'+_odPeople('c')+'</div>')+
+    _odCard('sup','Fuel, oil and any other supplier. Each becomes one unpaid bill in the Oil Register, where you record the payment. Do not add a tanker here that you also enter in Fuel Loads.','<div id="od_s">'+_odPeople('s')+'</div>')+
+    _odCard('oil','Count the shelf and the store. Purchase price is for one bottle or one pack. Without it, the full selling price would show as profit.',
+      stock.map(function(x){ return oil('oil'+x.id,x.name); }).join('')+_odSizes().map(function(z){ return oil('pack'+z,z+' ml packs','boxes and counter together'); }).join('')+
+      '<div class="od-foot"><button class="btn btn-g" onclick="odZero()">THE REST ARE 0</button></div>');
+  _odState();
+}
+// Only the words change while typing, never the boxes.
+function _odState(){
+  var g=function(id){ return document.getElementById(id); }, C=_odCheck(); if(!g('od_sum'))return;
+  C.list.forEach(function(s){
+    var live=s.k==='meter', t=s.miss.length?s.miss.length+' missing':s.post?'Typed, not in the books':live?'✓ Ready for the first shift':'✓ In the books';
+    g('od_st_'+s.k).textContent=t; g('od_st_'+s.k).style.color='var(--'+(s.miss.length?'red':s.post?'diesel':'green')+')';
+    g('od_warn_'+s.k).innerHTML=s.warn.map(function(w){ return '<div class="od-warn">⚠ '+_esc(w)+'</div>'; }).join('');
+  });
+  var h=C.miss?C.miss+' thing'+(C.miss>1?'s':'')+' still missing':C.post?'Everything is typed. Now put it into the books.':'✓ Ready. Every opening figure is in the books.';
+  g('od_sum').innerHTML='<div class="od-head" style="color:var(--'+(C.miss?'red':C.post?'diesel':'green')+')">'+h+'</div>'+
+    C.date.map(function(t){ return '<div class="od-warn">⚠ '+_esc(t)+'</div>'; }).join('')+
+    C.list.filter(function(s){ return s.miss.length; }).map(function(s){ return '<button class="od-miss" onclick="document.getElementById(\'od_sec_'+s.k+'\').scrollIntoView({behavior:\'smooth\'})"><b>'+_esc(s.name)+'</b> '+
+      _esc(s.miss.slice(0,3).join(', ')+(s.miss.length>3?' and '+(s.miss.length-3)+' more':''))+'</button>'; }).join('');
+}
+function _odCan(){ if(_alertCan())return true; showToast('🔒 Only an owner or manager can set this'); return false; }
+function odType(id,f,v){ if(!_odCan())return; var o={}; o[f]=v; _odPut(id,o); _odState(); }
+function odSetFirst(v){ if(!_odCan())return; if(!/^\d{4}-\d{2}-\d{2}$/.test(v||'')){ renderOpening(); return; } _odPut('first',{v:v}); renderOpening(); }
+function odAdd(kind){ if(!_odCan())return; var k=kind+_newId(); _odPut(k,{n:'',v:''}); renderOpening(); var e=document.getElementById('od_'+k+'_n'); if(e)e.focus(); }
+function odZero(){ if(!_odCan())return; var m=_odM();
+  stock.map(function(x){ return 'oil'+x.id; }).concat(_odSizes().map(function(z){ return 'pack'+z; })).forEach(function(id){ if(_odVal(m[id],'q')==null)_odPut(id,{q:0}); }); renderOpening(); }
+function odFromShift(){
+  if(!_odCan())return;
+  var r=records.filter(function(r){ return r.meters&&r.date<_odFirst(); }).sort(function(a,b){ return mfSlotEnd(b)-mfSlotEnd(a); })[0];
+  if(!r){ showToast('No saved shift before the first real day'); return; }
+  if(!confirm('Copy the closing readings of '+_slotTxt(r)+'?\n\nThis replaces what is typed under Meters and counter. Right only if no fuel was sold after that shift.'))return;
+  var M=r.meters, put=function(id,v){ v=parseFloat(v); if(isFinite(v))_odPut(id,{v:v}); };
+  _OD_NOZ.forEach(function(n){ if(parseFloat(M[n[0]+'_cur'])>0)put(n[0],M[n[0]+'_cur']); }); put('jar',M.oil_cur);
+  _odSizes().forEach(function(z){ put('ctr'+z,z===40?M.pack_cur:((M.packs||{})[z]||{}).cur); });
+  renderOpening(); showToast('✓ Copied from '+_slotTxt(r));
+}
+function odRemove(key){
+  if(!_odCan())return;
+  var r=Object.assign({key:key},_odM()[key]), c=key.charAt(0)==='c', hit=(c?_odCust:_odSup)(r);
+  if(hit){
+    var nm=hit.customer||hit.company, used=c?(hit.paidBack||0):_invPaid(hit);
+    if(used>0.005){ showToast(fmt(used)+' is already settled against '+nm+'. Reverse that first'); return; }
+    if(!confirm('Take the opening balance of '+nm+' out of the books?'))return;
+    if(c){ ledger=ledger.filter(function(x){ return x!==hit; }); saveLedger(); sbDeleteLedgerEntry(hit.id).catch(console.error); }
+    else { oilReg=oilReg.filter(function(x){ return x!==hit; }); localStorage.setItem('oilReg',JSON.stringify(oilReg)); if(_currentUser)sbDelete('oil_invoices',hit.id).catch(console.error); }
+    logActivity('opening_day','opening',null,'Removed '+nm+' '+fmt(Math.abs(c?hit.amount:hit.totalCost)));
+  }
+  _odPut(key,{del:1}); renderOpening();
+}
+
+// ── into the books ──
+function odPost(){
+  if(!_odCan())return;
+  var C=_odCheck(), first=_odFirst(), said=[], left=[];
+  if(!C.post){ showToast(C.miss?'Nothing new to put in. Fill in what is missing first':'✓ Everything is already in the books'); return; }
+  var F=_odFuel(), doFuel=F.full&&!F.posted, wasLocked=openingLocked();
+  if(doFuel&&wasLocked&&!_isOwner){ doFuel=false; left.push('fuel (locked, an owner must do it)'); }
+  if(!confirm('Put the opening figures into the books?\n\nFirst real day: '+_dm(_slotDateObj(first))+', Morning shift.'+
+    (C.miss?'\n\n'+C.miss+' still missing. What is complete goes in now; press again for the rest.':'')+
+    (doFuel?'\n\nThe opening stock in Fuel Loads is replaced'+(records.some(function(r){ return r.date<first; })?', so shifts before that day may show no fuel cost.':'.'):'')))return;
+
+  if(doFuel){
+    localStorage.setItem('fuelOpeningLocked','0');
+    localStorage.setItem('fuelOpeningAsOf',first); localStorage.setItem('fuelOpeningAsOfSlot','open');
+    [['msd_opening',F.msdL],['msd_opening_cost',F.msdC||0],['hsd_opening',F.hsdL],['hsd_opening_cost',F.hsdC||0],['opening_asof',first],['opening_asof_slot','open']]
+      .forEach(function(x){ document.getElementById(x[0]).value=x[1]; });
+    calcOpeningStock();
+    localStorage.setItem('fuelOpeningLocked',wasLocked?'1':'0'); applyOpeningLock();
+    said.push('fuel '+F.msdL+' L @ ₹'+(F.msdC||0)+', '+F.hsdL+' L @ ₹'+(F.hsdC||0));
+  }
+
+  var seen={}, n=0;
+  _odRows('c').forEach(function(r){
+    var v=_r2(_odVal(r)||0), e=_odCust(r), nm=e?e.customer:_clean(String(r.n||'').trim().replace(/\s+/g,' ')), k=_normName(nm);
+    if(!nm||!(v>0)||seen[k])return; seen[k]=1;
+    var amt=r.adv?-v:v;
+    if(e){
+      if(String(r.pid)!==String(_intId(e.id)))_odPut(r.key,{pid:_intId(e.id)});
+      if(Math.abs(e.amount-amt)<0.005)return;
+      if((e.paidBack||0)>v+0.005||((e.amount<0)!==(amt<0)&&(e.paidBack||0)>0.005)){ left.push(nm+' (payments are already recorded on it)'); return; }
+      logActivity('opening_day','ledger',e.id,nm+' opening balance '+fmt(e.amount)+' → '+fmt(amt)); e.amount=amt; e.kind=amt<0?'advance':'credit';
+    } else {
+      var same=_allCustomerNames().find(function(x){ return x.toLowerCase()===nm.toLowerCase(); }); if(same)nm=same;
+      e={id:_newId(),date:_odEve(),customer:nm,shift:'night',fuel:'Other',amount:amt,paidBack:0,kind:amt<0?'advance':'credit',notes:'Opening balance'};
+      ledger.push(e); _odPut(r.key,{pid:_intId(e.id)});
+    }
+    n++; sbSaveLedgerEntry(e).catch(console.error); _settleWithAdvance(nm);
+  });
+  if(n){ saveLedger(); refreshCreditSelects(); refreshCredBackSelects(); said.push(n+' customer'+(n>1?'s':'')); }
+
+  n=0; seen={};
+  _odRows('s').forEach(function(r){
+    var v=_r2(_odVal(r)||0), i=_odSup(r), nm=i?i.company:_clean(String(r.n||'').trim().replace(/\s+/g,' ')), k=_normName(nm);
+    if(!nm||!(v>0)||seen[k])return; seen[k]=1;
+    if(i){
+      if(String(r.pid)!==String(i.id))_odPut(r.key,{pid:i.id});
+      if(Math.abs(i.totalCost-v)<0.005)return;
+      if(_invPaid(i)>v+0.005){ left.push(nm+' (more than that is already paid)'); return; }
+      logActivity('opening_day','oil_invoice',i.id,nm+' opening due '+fmt(i.totalCost)+' → '+fmt(v));
+    } else {
+      i={id:_newId(),date:_odEve(),inv:'OPENING',company:nm,items:[],profit:0,payments:[]};
+      oilReg.unshift(i); _odPut(r.key,{pid:i.id});
+    }
+    i.totalCost=i.totalSell=v; n++; _saveOilInv(i);
+  });
+  if(n)said.push(n+' supplier'+(n>1?'s':''));
+
+  // Shelf counts. The first time, the shelf is set to the opening count less
+  // what shifts since that day already moved; later only the correction is applied.
+  n=0;
+  stock.forEach(function(x){
+    var q=_odVal(_odM()['oil'+x.id],'q'), was=_odStk(x); if(q==null)return; q=Math.round(q); if(was===q)return;
+    var from=Math.round(x.qty||0), to=was!=null?from+q-was:q+_stockMovements(x).rows.reduce(function(s,m){ return s+(!m.count&&m.date>=first?m.d:0); },0);
+    to=Math.max(0,to);
+    x.adjustments=(x.adjustments||[]).concat([{at:new Date().toISOString(),date:_isoLocal(),from:from,to:to,diff:to-from,reason:'Opening stock',note:'Opening Day',open:q,by:(_currentUser&&_currentUser.username)||''}]).slice(-200);
+    x.qty=to; n++; _pushStockItem(x);
+  });
+  if(n){ saveStockLS(); renderStockSales(); said.push(n+' oil count'+(n>1?'s':'')); }
+
+  n=0;
+  _odSizes().forEach(function(z){
+    var o=_odM()['pack'+z], q=_odVal(o,'q'), c=_odVal(o,'c')||0, p=_odPack(z); if(q==null)return; q=Math.round(q);
+    if(p&&+p.qty===q&&Math.abs((+p.cost||0)-c)<0.005)return;
+    if(!p){
+      p={id:_newId(),size:z,date:_odEve(),supplier:'Opening stock',notes:'Opening count'};
+      // Whatever the register held from before that day is replaced by this count.
+      var old=packReg.reduce(function(s,x){ return s+(+(x.size||40)===z&&x.date<first?(parseFloat(x.qty)||0):0); },0)-
+        records.reduce(function(s,r){ return s+(r.date<first?(z===40?_recPs40(r).n:(parseFloat((r.extraPackSold||{})[z])||0)):0); },0);
+      var pc=_packStockCfg(); pc.adj[z]=-old; delete pc.counted[z]; _savePackStockCfg(pc);
+      packReg.unshift(p);
+    }
+    p.qty=q; p.cost=c; p.totalCost=_r2(q*c); n++; if(_currentUser)sbSavePackEntry(p).catch(console.error);
+  });
+  if(n){ savePackReg(); said.push('pack counts'); }
+
+  saveOpeningNow();                         // settings straight away, not after the usual wait
+  if(said.length)logActivity('opening_day','opening',null,'Opening figures for '+first+': '+said.join(' • '));
+  renderOpening(); renderGlobalAlertBell();
+  if(left.length)alert('Not put in: '+left.join(', ')+'.');
+  showToast(said.length?'✓ In the books: '+said.map(function(x){ return x.split(' @')[0].indexOf('fuel ')===0?'fuel':x; }).join(', '):'Nothing was changed');
+}
+function _odAlerts(){
+  if(!_alertCan()||_isoLocal()>_slotShiftDays(_odFirst(),14))return [];
+  var C=_odCheck(); if(!C.miss&&!C.post)return [];
+  var late=_isoLocal()>=_odFirst();
+  return [{type:late?'danger':'warn',icon:'📌',page:'opening',action:'OPEN',title:C.miss?'Opening Day: '+C.miss+' thing'+(C.miss>1?'s':'')+' still missing':'Opening figures are not in the books yet',
+    desc:C.miss?C.list.filter(function(s){ return s.miss.length; }).map(function(s){ return s.name; }).join(', ')+'. Profit and dues start from these.':'Everything is typed. Press “Put into the books”.'}];
+}
+
+// ══════════════════════════════════════════════════════════════════
 // LOAD BOOKING ADVISOR — MF_LOADADV_V1
 //
 // Which fuel to book and by when. How many KL is the owner's call. Litres are worked out on paper:
@@ -18264,7 +18604,7 @@ function _uiEditing(){
   // meter box on the shift entry page is never rebuilt, so blocking on it
   // would freeze the whole app's refresh for as long as the cursor sat there.
   const inRebuilt = a.closest && a.closest(
-    '#ss_body,#ss_more,#master_stock,#page-ledger,#page-history,#page-oilreg,#page-fuelload,#page-notes,#page-drawings,#page-staff');
+    '#ss_body,#ss_more,#master_stock,#page-ledger,#page-history,#page-oilreg,#page-fuelload,#page-notes,#page-drawings,#page-staff,#page-opening');
   if(!inRebuilt)return false;
   // And only if they are actually typing. A page that focuses its first input
   // on open would otherwise defer every redraw indefinitely. Twenty seconds is
@@ -18282,6 +18622,7 @@ function _rerenderAll(){
   if(typeof renderStockSales==='function') renderStockSales();
   const a=document.querySelector('.page.active'), pid=a&&a.id?a.id.replace('page-',''):'';
   if(pid==='advisor')renderAdvisor();
+  if(pid==='opening')renderOpening();
   if(pid==='stock'   &&typeof renderMasterStock==='function')renderMasterStock();
   if(pid==='history' &&typeof renderHistory==='function')    renderHistory();
   if(pid==='ledger'  &&typeof renderLedger==='function')     renderLedger();
@@ -20467,7 +20808,7 @@ header .logo{justify-self:start}
 }
 @media(max-width:640px){.kpi-value{font-size:19px}.kpi-label{font-size:11px}}
 /* MF_PUMPNOTES_V1 */
-#sidebar .nav-tab[onclick*="'pump'"] .tab-icon{--t:#DB7500}
+#sidebar .nav-tab[onclick*="'pump'"] .tab-icon,#sidebar .nav-tab[onclick*="'opening'"] .tab-icon{--t:#DB7500}
 #pn_sheet{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:870;display:none;align-items:flex-end;justify-content:center}
 .pn-sh{background:var(--s1);border-top:1px solid var(--border2);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));width:100%;max-width:560px;max-height:94%;overflow-y:auto;box-sizing:border-box}
 @media(min-width:700px){#pn_sheet{align-items:center}.pn-sh{border-radius:20px;border:1px solid var(--border2)}}
