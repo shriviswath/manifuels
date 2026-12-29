@@ -1032,9 +1032,6 @@ initAuth();
 
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:14px}
 /* MF_DASH_V5: six dashboard tiles as 3 × 2 (2 × 3 on phones) — auto-fit left one alone on a row */
-#kpiGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
-@media(max-width:700px){#kpiGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:380px){#kpiGrid{grid-template-columns:1fr}}
 /* a chart drawn wider (rotation, resize) must not push the page sideways */
 .dash-grid>*{min-width:0}
 .kpi{background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:14px;position:relative;overflow:hidden;transition:transform .15s,border-color .15s}
@@ -1108,6 +1105,36 @@ initAuth();
   .kpi-value{font-size:18px}
   .kpi{padding:11px}
   .dash-quick-btn{font-size:10px;padding:7px 10px}
+}
+
+/* MF_DASH_SHORT_V1 */
+#kpiGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:900px){#kpiGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.dash-day{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;margin:0 2px 8px;font-size:12px;color:var(--muted)}
+.dash-day b{color:var(--text);font-size:14px}
+#dashAlerts{max-height:none}
+.dash-dues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--s2);border-radius:14px;margin-bottom:12px}
+.dash-dues button{min-width:0;padding:10px 14px;background:none;border:0;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.dash-dues button+button{border-left:1px solid var(--border2)}
+.dash-dues span{display:block}.dash-dues b{font-size:17px}.dash-dues .mini-lbl{letter-spacing:.3px;margin-bottom:2px}
+.dash-more{width:100%;margin-top:2px;padding:10px;background:transparent;border:1px solid var(--border2);border-radius:10px;color:var(--text);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.dash-folds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;margin-bottom:14px}
+#dashFoldTrend,#dashFoldPulse{grid-column:1/-1}
+@media(max-width:900px){.dash-folds{grid-template-columns:minmax(0,1fr);gap:8px}}
+.dash-fold{padding:0}
+.dash-fold>summary{display:flex;align-items:center;gap:10px;min-height:46px;padding:8px 14px;cursor:pointer;list-style:none}
+.dash-fold>summary::-webkit-details-marker{display:none}
+.dash-fold>summary::after{content:'';flex:none;width:7px;height:7px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
+.dash-fold[open]>summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+.dash-fold .dash-card-title{letter-spacing:.5px;flex:none;max-width:60%}
+.dash-fold-now{flex:1;min-width:0;text-align:right;font-size:12px;line-height:1.35;color:var(--muted)}
+.dash-fold-body{padding:2px 14px 14px}
+.dash-fold-go{text-align:right;margin-top:8px;padding:8px}
+@media(max-width:640px){
+  .dash-hero{margin-bottom:8px}.dash-hero-top{gap:8px}
+  .dash-quick{flex-wrap:nowrap;width:100%;gap:6px}
+  .dash-quick .dash-quick-btn{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:3px;padding:8px 2px;font-size:10px;letter-spacing:0;white-space:nowrap}
+  #kpiGrid{gap:8px;margin-bottom:10px}#kpiGrid .kpi-top{margin-bottom:5px}
 }
 
 /* ═══ INPUT VALIDATION STYLES ═══ */
@@ -1305,89 +1332,82 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
           <div class="dash-sub" id="dashSubtitle">Loading overview…</div>
         </div>
         <div class="dash-quick">
-          <button class="dash-quick-btn primary" onclick="showPage('entry')">➕ NEW SHIFT</button>
-          <button class="dash-quick-btn primary pn-only" style="display:none" onclick="pnOpen()">💳 PUMP NOTE</button><!-- MF_PUMPNOTES_V1 -->
-          <button class="dash-quick-btn" onclick="showPage('ledger')">📒 LEDGER</button>
-          <button class="dash-quick-btn" onclick="showPage('fuelload')">⛽ FUEL LOAD</button>
-          <button class="dash-quick-btn" onclick="showPage('report')">📈 REPORT</button>
-          <button class="dash-quick-btn ai-only" onclick="mfAiOpen()">✦ ASK</button><!-- MF_AI_V1 -->
+          <button class="dash-quick-btn primary" onclick="showPage('entry')">➕ <span>NEW SHIFT</span></button>
+          <button class="dash-quick-btn primary pn-only" style="display:none" onclick="pnOpen()">💳 <span>PUMP NOTE</span></button><!-- MF_PUMPNOTES_V1 -->
+          <button class="dash-quick-btn" onclick="showPage('ledger')">📒 <span>LEDGER</span></button>
+          <button class="dash-quick-btn" onclick="showPage('fuelload')">⛽ <span>FUEL LOAD</span></button>
+          <button class="dash-quick-btn" onclick="showPage('report')">📈 <span>REPORT</span></button>
+          <button class="dash-quick-btn ai-only" onclick="mfAiOpen()">✦ <span>ASK</span></button><!-- MF_AI_V1 -->
         </div>
       </div>
     </div>
 
-    <!-- KPI GRID -->
+    <!-- FIRST SCREEN: the latest day and what needs action. Everything else folds. MF_DASH_SHORT_V1 -->
+    <div class="dash-day" id="dashDay"></div>
     <div class="kpi-grid" id="kpiGrid"><!-- filled by JS --></div>
+    <div class="dash-dues" id="dashDues"></div>
 
-    <div class="dash-card" id="dashLoadCard" style="display:none;margin-bottom:12px"><!-- MF_LOADADV_V1 -->
+    <div class="dash-card" style="margin-bottom:12px">
       <div class="dash-card-head">
-        <div class="dash-card-title"><span class="dot dd"></span>NEXT LOAD TO BOOK</div>
-        <div class="dash-card-link" onclick="showPage('advisor')">OPEN →</div>
+        <div class="dash-card-title"><span class="dot dr"></span>NEEDS ACTION</div>
+        <span class="dash-card-link" id="dashAlertCount" style="cursor:default">0 items</span>
       </div>
-      <div id="dashLoad"></div>
+      <div class="alert-list" id="dashAlerts"></div>
     </div>
 
-    <!-- MAIN ROW: chart + alerts -->
-    <div class="dash-grid">
-      <div class="dash-card">
-        <div class="dash-card-head">
-          <div class="dash-card-title"><span class="dot dp"></span>REVENUE TREND — LAST 14 DAYS</div>
-          <div class="dash-card-link" onclick="showPage('report')">VIEW REPORTS →</div>
+    <div class="dash-folds">
+      <details class="dash-card dash-fold" id="dashLoadCard">
+        <summary onclick="_dashFoldTap(this)"><span class="dash-card-title"><span class="dot dd"></span>NEXT LOAD TO BOOK</span><span class="dash-fold-now" id="dashLoadCard_now"></span></summary>
+        <div class="dash-fold-body">
+          <div id="dashLoad"></div><!-- MF_LOADADV_V1 -->
+          <div class="dash-card-link dash-fold-go" onclick="showPage('advisor')">LOAD ADVISOR →</div>
         </div>
-        <div class="trend-chart"><canvas id="dashRevenueChart"></canvas></div>
-      </div>
-      <div class="dash-card">
-        <div class="dash-card-head">
-          <div class="dash-card-title"><span class="dot dr"></span>ALERTS</div>
-          <span class="dash-card-link" id="dashAlertCount">0 items</span>
-        </div>
-        <div class="alert-list" id="dashAlerts"></div>
-      </div>
-    </div>
-
-    <!-- SECONDARY ROW: fuel sold + recent -->
-    <div class="dash-grid">
-      <div class="dash-card">
-        <div class="dash-card-head">
-          <div class="dash-card-title"><span class="dot dd"></span>FUEL SOLD — LITRES</div>
-          <div class="dash-card-link" onclick="showPage('history')">HISTORY →</div>
-        </div>
-        <div id="dashFuelSold"></div>
-        <div class="mini-grid" style="margin-top:10px">
-          <div class="mini-card">
-            <div class="mini-lbl">MSD Rate</div>
-            <div class="mini-val" style="color:var(--petrol)" id="dashRateMsd">—</div>
+      </details>
+      <details class="dash-card dash-fold" id="dashFoldFuel">
+        <summary onclick="_dashFoldTap(this)"><span class="dash-card-title"><span class="dot dd"></span>LITRES THIS MONTH</span><span class="dash-fold-now" id="dashFoldFuel_now"></span></summary>
+        <div class="dash-fold-body">
+          <div id="dashFuelSold"></div>
+          <div class="mini-grid" style="margin-top:10px">
+            <div class="mini-card">
+              <div class="mini-lbl">MSD Rate</div>
+              <div class="mini-val" style="color:var(--petrol)" id="dashRateMsd">—</div>
+            </div>
+            <div class="mini-card">
+              <div class="mini-lbl">HSD Rate</div>
+              <div class="mini-val" style="color:var(--diesel)" id="dashRateHsd">—</div>
+            </div>
           </div>
-          <div class="mini-card">
-            <div class="mini-lbl">HSD Rate</div>
-            <div class="mini-val" style="color:var(--diesel)" id="dashRateHsd">—</div>
-          </div>
+          <div class="dash-card-link dash-fold-go" onclick="showPage('history')">ALL SHIFTS →</div>
         </div>
-      </div>
-      <div class="dash-card">
-        <div class="dash-card-head">
-          <div class="dash-card-title"><span class="dot db"></span>RECENT SHIFTS</div>
-          <div class="dash-card-link" onclick="showPage('history')">ALL →</div>
+      </details>
+      <details class="dash-card dash-fold" id="dashFoldRecent">
+        <summary onclick="_dashFoldTap(this)"><span class="dash-card-title"><span class="dot db"></span>RECENT SHIFTS</span><span class="dash-fold-now" id="dashFoldRecent_now"></span></summary>
+        <div class="dash-fold-body">
+          <div class="recent-list" id="dashRecent"></div>
+          <div class="dash-card-link dash-fold-go" onclick="showPage('history')">ALL SHIFTS →</div>
         </div>
-        <div class="recent-list" id="dashRecent"></div>
-      </div>
-    </div>
-
-    <!-- WEEKLY PROFIT/LOSS SUMMARY -->
-    <div class="dash-card" style="margin-bottom:14px">
-      <div class="dash-card-head">
-        <div class="dash-card-title"><span class="dot dpu"></span>BUSINESS PULSE — DAY · TARGET · WEEKS · LEAKS</div>
-        <div class="dash-card-link" onclick="showPage('report')">FULL REPORTS →</div>
-      </div>
-      <div id="dashWeeklyPL" style="margin-top:8px"></div>
-    </div>
-
-    <!-- OVERDUE CUSTOMERS -->
-    <div class="dash-card" style="margin-bottom:14px">
-      <div class="dash-card-head">
-        <div class="dash-card-title"><span class="dot dr"></span>OVERDUE CREDIT — 14+ DAYS UNPAID</div>
-        <div class="dash-card-link" onclick="showPage('ledger')">FULL LEDGER →</div>
-      </div>
-      <div class="overdue-list" id="dashOverdue"></div>
+      </details>
+      <details class="dash-card dash-fold" id="dashFoldDues">
+        <summary onclick="_dashFoldTap(this)"><span class="dash-card-title"><span class="dot dr"></span>OVERDUE CUSTOMERS</span><span class="dash-fold-now" id="dashFoldDues_now"></span></summary>
+        <div class="dash-fold-body">
+          <div class="overdue-list" id="dashOverdue"></div>
+          <div class="dash-card-link dash-fold-go" onclick="showPage('ledger')">CREDIT LEDGER →</div>
+        </div>
+      </details>
+      <details class="dash-card dash-fold" id="dashFoldTrend">
+        <summary onclick="_dashFoldTap(this)"><span class="dash-card-title"><span class="dot dp"></span>REVENUE TREND</span><span class="dash-fold-now" id="dashFoldTrend_now"></span></summary>
+        <div class="dash-fold-body">
+          <div class="trend-chart"><canvas id="dashRevenueChart"></canvas></div>
+          <div class="dash-card-link dash-fold-go" onclick="showPage('report')">REPORTS →</div>
+        </div>
+      </details>
+      <details class="dash-card dash-fold" id="dashFoldPulse">
+        <summary onclick="_dashFoldTap(this)"><span class="dash-card-title"><span class="dot dpu"></span>PROFIT, TARGET AND LEAKS</span><span class="dash-fold-now" id="dashFoldPulse_now"></span></summary>
+        <div class="dash-fold-body">
+          <div id="dashWeeklyPL"></div>
+          <div class="dash-card-link dash-fold-go" onclick="showPage('report')">REPORTS →</div>
+        </div>
+      </details>
     </div>
 
   </div>
@@ -4530,6 +4550,7 @@ function renderDashboard(){
     now.toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})+
     ' • '+ now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
 
+  _dashFoldInit();   // MF_DASH_SHORT_V1
   renderDashKPIs();
   renderDashAlerts();
   renderDashChart();
@@ -4744,6 +4765,7 @@ function renderWeeklyPL(){
     detail:'Given '+R0(cGiven)+' · collected '+R0(cBack)+'. Cash is going out as fuel faster than it comes back.',page:'ledger'});
 
   issues.sort((a,b)=>(a.lvl==='red'?0:1)-(b.lvl==='red'?0:1));
+  _dashNow('dashFoldPulse',issues.length?'<span style="color:'+(issues[0].lvl==='red'?RED:AMBER)+'">'+issues.length+' to check</span>':'<span style="color:'+GREEN+'">No leaks found</span>');
   html+=band('MONEY LEAKS & PROBLEMS — '+dm(w0).toUpperCase()+' – '+dm(lastDay).toUpperCase());
   html+='<div style="'+box+'">'+(issues.length?issues.map(function(x){
     const c=x.lvl==='red'?RED:AMBER;
@@ -5216,64 +5238,50 @@ function _stockCostRatio(){
   return (sell>0 && cost>0 && cost<=sell) ? cost/sell : 0;
 }
 
+// ── MF_DASH_SHORT_V1 — a dashboard that starts with the answer ───────────
+// First screen: the latest day with a saved shift, and what needs action. The
+// rest folds under one line each that says what is inside. Open on a computer,
+// closed on a phone; what is opened or closed is remembered on that device.
+function _dashFolds(){ try{ return JSON.parse(localStorage.getItem('dashFolds')||'{}')||{}; }catch(e){ return {}; } }
+function _dashFoldInit(){
+  var f=_dashFolds(), wide=window.innerWidth>900;
+  document.querySelectorAll('.dash-fold').forEach(function(d){ d.open=f[d.id]!=null?!!f[d.id]:wide; });
+}
+function _dashFoldTap(sum){
+  var d=sum.parentNode;
+  setTimeout(function(){                                    // the browser flips it after the click
+    var f=_dashFolds(); f[d.id]=d.open?1:0; localStorage.setItem('dashFolds',JSON.stringify(f));
+    if(d.open&&d.id==='dashFoldTrend')renderDashChart();
+  },0);
+}
+function _dashNow(id,html){ var e=document.getElementById(id+'_now'); if(e)e.innerHTML=html; }
+function _rsShort(n){ var a=Math.abs(n), s=n<0?'−₹':'₹';
+  return s+(a>=1e7?(a/1e7).toFixed(2)+' crore':a>=1e5?(a/1e5).toFixed(2)+' lakh':a>=1000?(a/1000).toFixed(1)+'k':Math.round(a)); }
+
 function renderDashKPIs(){
   const today=_todayISO();
-  // date>=_daysAgo(7) is EIGHT days inclusive, so this tile disagreed with
-  // the weekly P&L widget and the 7d report range, both of which use six.
-  const todayRecs = records.filter(r=>r.date===today);
-  // MF_DASH_V5: complete days only. Today joins once its Night shift is over
-  // (6 PM); before that the comparison ran a part-day against full days.
-  const _now=new Date();
-  const _endIso=(typeof mfSlotEnd==='function'&&mfSlotEnd({date:today,shift:'night'})>_now)?_daysAgo(1):today;
-  const _addD=(iso,n)=>{const d=new Date(iso+'T00:00:00');d.setDate(d.getDate()+n);return _isoLocal(d);};
-  const weekAgo=_addD(_endIso,-6), prevFrom=_addD(_endIso,-13), prevTo=_addD(_endIso,-7);
-  const weekRecs  = records.filter(r=>r.date>=weekAgo&&r.date<=_endIso);
-  const prevWeekRecs = records.filter(r=>r.date>=prevFrom&&r.date<=prevTo);
-
-  const todayRev = _plCore(todayRecs, today, today).revenue;
-  const todayMSD = todayRecs.reduce((s,r)=>s+(r.msdT||0),0);
-  const todayHSD = todayRecs.reduce((s,r)=>s+(r.hsdT||0),0);
-  const todayBal = todayRecs.reduce((s,r)=>s+(r.bal||0),0);
-
-  const weekRev = _plCore(weekRecs, weekAgo, _endIso).revenue;
-  const prevWeekRev = _plCore(prevWeekRecs, prevFrom, prevTo).revenue;
-  const _endLbl = new Date(_endIso+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'});
-  const weekChange = prevWeekRev>0 ? ((weekRev-prevWeekRev)/prevWeekRev*100) : 0;
-
-  // Credit outstanding
-  // MF_DASH_V5: net of advances, per customer — the ledger page's figure.
-  let outstanding=0, outstandingCustomers=0;
-  [...new Set(ledger.map(e=>e.customer))].forEach(function(n){
-    const p=_custPosition(n); if(p.net>0.5){ outstanding+=p.net; outstandingCustomers++; } });
-
-  // MF_DASH_V5: tankers AND oil invoices, from the synced lists in memory.
-  const _sd=_supplierDues();
-  const fuelDues=_sd.total;
-  // Today's profit
-  const _Pt=_plCore(todayRecs, today, today);
-  const _lt=(_Pt.soldMSDL||0)+(_Pt.soldHSDL||0);
-  const _fuelMarginL=_lt>0?((_Pt.revFuel||0)-(_Pt.cogsFuel||0))/_lt:0;
-
-  const kpis = [
-    {cls:'petrol', icon:'☀', lbl:"TODAY'S REVENUE", val:fmt(todayRev),
-     sub: todayRecs.length ? `${todayRecs.length} shift${todayRecs.length>1?'s':''} • ${(todayMSD+todayHSD).toFixed(0)}L total` : 'No shift saved yet'},
-    {cls:'blue', icon:'📅', lbl:'LAST 7 FULL DAYS', val:fmt(weekRev),
-     sub: (prevWeekRev>0 ? `${weekChange>=0?'▲':'▼'} ${Math.abs(weekChange).toFixed(1)}% vs the 7 before` : `${weekRecs.length} shifts`)+` · to ${_endLbl}`},
-    {cls: todayBal>=0?'green':'red', icon: todayBal>=0?'✓':'⚠', lbl:"TODAY'S CASH",
-     val: (todayBal>=0?'+':'')+fmt(todayBal).replace('₹',todayBal>=0?'₹':'-₹').replace('-₹-','-₹'),
-     sub: todayBal>=0?'Surplus / balanced':'Cash shortage — check tally'},
-    {cls: outstanding>50000?'red':(outstanding>0?'diesel':'green'), icon:'📒', lbl:'CREDIT OUTSTANDING',
-     val: fmt(outstanding),
-     sub: outstandingCustomers>0 ? `${outstandingCustomers} customer${outstandingCustomers>1?'s':''} pending` : 'All cleared'},
-    {cls: fuelDues>0?'diesel':'green', icon:'⛽', lbl:'SUPPLIER DUES', val:fmt(fuelDues),
-     sub: fuelDues>0?('Tankers '+fmt(_sd.fuel)+' · oil '+fmt(_sd.oil)):'No pending dues'},
-    // MF_DASH_V5: today's profit instead of stock value
-    {cls: !todayRecs.length?'purple':(_Pt.netProfit>=0?'green':'red'), icon:'💹', lbl:"TODAY'S PROFIT",
-     val: todayRecs.length?fmt(_Pt.netProfit):'—',
-     sub: !todayRecs.length?'No shift saved yet':(_Pt.fuelUncosted?'⚠ fuel cost missing — enter the tanker loads':
-          ('fuel margin ₹'+_fuelMarginL.toFixed(2)+'/L · '+(_Pt.netMarginPct||0).toFixed(1)+'% net'))},
-  ];
-
+  // The latest day that has a saved shift: today is empty until its first one.
+  const day=records.reduce((m,r)=>r.date>m?r.date:m,'');
+  const recs=records.filter(r=>r.date===day), D=day?_plCore(recs,day,day):null;
+  const L=(D&&(D.soldMSDL||0)+(D.soldHSDL||0))||0;
+  const bal=recs.reduce((s,r)=>s+(r.bal||0),0);
+  const name=!day?'':day===today?'Today':day===_daysAgo(1)?'Yesterday':'Last saved day';
+  const saved=['morning','night'].filter(k=>recs.some(r=>r.shift===k));
+  document.getElementById('dashDay').innerHTML=!day?'<b>No shift saved yet</b>':
+    `<span><b>${name}</b> · ${_slotDateObj(day).toLocaleDateString('en-IN',{weekday:'short'})} ${_dm(_slotDateObj(day))}${saved.length===1?` · ${saved[0]==='night'?'Night':'Morning'} shift only`:''}</span><span>Revenue ${fmt(D.revenue)}</span>`;
+  const fuel=(type,nm,cls)=>{
+    const sold=recs.reduce((s,r)=>s+_advSold(r,type),0), n=_salesDay(recs,type);
+    const pct=n>0?Math.round((sold/n-1)*100):null, low=recs.some(r=>_salesLow(r,type))||_salesSlide(type,day);
+    return {cls:cls, icon:'⛽', lbl:nm+' SOLD', val:day?_advL(sold):'—',
+      sub:!day?'No shift saved yet':pct==null?'Still learning what is normal':
+        `<span${low?' style="color:var(--red)"':''}>${pct===0?'Same as normal':Math.abs(pct)+'% '+(pct<0?'below':'above')+' normal'}</span>`};
+  };
+  const kpis=[fuel('MSD','PETROL','petrol'),fuel('HSD','DIESEL','diesel'),
+    {cls:!day?'purple':(D.netProfit>=0?'green':'red'), icon:'💹', lbl:'PROFIT', val:day&&!D.fuelUncosted?(D.netProfit<0?'−':'')+fmt(Math.abs(D.netProfit)):'—',
+     sub:!day?'No shift saved yet':D.fuelUncosted?'⚠ fuel cost missing, enter the tanker loads':
+       'fuel margin ₹'+(L>0?((D.revFuel||0)-(D.cogsFuel||0))/L:0).toFixed(2)+'/L'},
+    {cls:bal<0?'red':'green', icon:bal<0?'⚠':'✓', lbl:bal<0?'CASH SHORT':bal>0?'CASH OVER':'CASH', val:day?fmt(Math.abs(bal)):'—',
+     sub:!day?'No shift saved yet':recs.map(r=>(r.shift==='night'?'Night ':'Morning ')+((r.bal||0)<0?'−':'+')+'₹'+Math.round(Math.abs(r.bal||0)).toLocaleString('en-IN')).reverse().join(' · ')}];
   document.getElementById('kpiGrid').innerHTML = kpis.map(k=>`
     <div class="kpi ${k.cls}">
       <div class="kpi-top">
@@ -5284,6 +5292,97 @@ function renderDashKPIs(){
       <div class="kpi-sub">${k.sub}</div>
     </div>
   `).join('');
+
+  // MF_DASH_V5: complete days only. Today joins once its Night shift is over
+  // (6 PM); before that the comparison ran a part-day against full days.
+  const end=mfSlotEnd({date:today,shift:'night'})>new Date()?_daysAgo(1):today;
+  const rev=(a,b)=>_plCore(records.filter(r=>r.date>=a&&r.date<=b),a,b).revenue;
+  const wk=rev(_slotShiftDays(end,-6),end), prev=rev(_slotShiftDays(end,-13),_slotShiftDays(end,-7)), ch=prev>0?(wk-prev)/prev*100:null;
+  _dashNow('dashFoldTrend','7 days '+_rsShort(wk)+(ch==null?'':` <span style="color:var(--${ch<0?'red':'green'})">${ch<0?'▼':'▲'} ${Math.abs(ch).toFixed(1)}%</span>`));
+
+  // MF_DASH_V5: net of advances, per customer — the ledger page's figure.
+  let owed=0, owing=0;
+  [...new Set(ledger.map(e=>e.customer))].forEach(function(n){ const p=_custPosition(n); if(p.net>0.5){ owed+=p.net; owing++; } });
+  const sd=_supplierDues();   // tankers AND oil invoices
+  const due=(page,lbl,val,sub)=>`<button type="button" onclick="showPage('${page}')"><span class="mini-lbl">${lbl}</span><b>${fmt(val)}</b><span class="kpi-sub">${sub}</span></button>`;
+  document.getElementById('dashDues').innerHTML=
+    due('ledger','Customers owe you',owed,owing?owing+' customer'+(owing===1?'':'s'):'All cleared')+
+    due('fuelload','You owe suppliers',sd.total,sd.total>0?'Tankers '+_rsShort(sd.fuel)+' · oil '+_rsShort(sd.oil):'No pending dues');
+}
+
+// ── MF_SALESDROP_V1 — a fall in sales is said out loud ───────────────────
+// Each saved shift is held against a normal one: the Load Advisor's usual
+// sales (weekday and shift), learned only from the full days BEFORE it. The
+// limit is 25% below, or twice this station's own ups and downs, whichever is
+// more, so an ordinary quiet shift says nothing. A slower slide that no single
+// shift shows is caught over the last three full days.
+var MF_SALES_MIN=0.25, _salesMemo=null;
+function _salesNorm(date,type){
+  if(!_salesMemo){ _salesMemo={}; setTimeout(function(){ _salesMemo=null; },0); }   // one screen asks many times
+  var k=type+date; if(k in _salesMemo)return _salesMemo[k];
+  return _salesMemo[k]=(function(){
+    var R=_advRate(type,date); if(!R||R.n<4)return R?{R:R}:null;
+    var sq={morning:0,night:0}, day=0;
+    R.days.forEach(function(d){
+      var e=R.avg*R.fac[d.dow], m=e*R.share, n=e*(1-R.share);
+      sq.morning+=m>0?Math.pow(d.m/m-1,2):0; sq.night+=n>0?Math.pow((d.L-d.m)/n-1,2):0; day+=Math.pow(d.L/e-1,2);
+    });
+    var sd=function(x){ return Math.max(Math.sqrt(x/R.n),R.n<10?0.2:0); };   // too few days to know the ups and downs
+    return {R:R, morning:sd(sq.morning), night:sd(sq.night), day:sd(day)};
+  })();
+}
+function _salesUsual(rec,type){
+  var N=_salesNorm(rec.date,type); return N&&N.R.n>=4?_advShiftL(N.R,rec):null;
+}
+// What the saved shifts of one day would normally add up to. Before four full
+// days are saved only a whole day can be judged, by the litres typed in Settings.
+function _salesDay(recs,type){
+  if(!recs.length)return null;
+  var N=_salesNorm(recs[0].date,type); if(!N)return null;
+  if(N.R.n<4)return recs.length===2&&advCfg()['typ'+type]?N.R.L:null;
+  return recs.reduce(function(s,r){ return s+_advShiftL(N.R,r); },0);
+}
+function _salesLow(rec,type){
+  var sold=_advSold(rec,type), N=_salesNorm(rec.date,type); if(!N)return null;
+  if(N.R.n<4){                                              // whole day against the typed figure, told on its last shift
+    if(rec.shift!=='night'||!advCfg()['typ'+type])return null;
+    var m=records.find(function(r){ return r.date===rec.date&&r.shift!=='night'; }); if(!m)return null;
+    sold+=_advSold(m,type); return sold<=N.R.L*0.6?{sold:sold,usual:N.R.L,fall:1-sold/N.R.L,day:true}:null;
+  }
+  var u=_salesUsual(rec,type), fall=u>0?1-sold/u:0;
+  return fall>=Math.min(0.9,Math.max(MF_SALES_MIN,2*N[rec.shift==='night'?'night':'morning']))?{sold:sold,usual:u,fall:fall}:null;
+}
+// Three full days ending on `last`, against what was normal before them.
+function _salesSlide(type,last){
+  if(!last)return null;
+  var from=_slotShiftDays(last,-2), R=records.filter(function(r){ return r.date>=from&&r.date<=last; });
+  if(R.length!==6)return null;
+  var N=_salesNorm(from,type); if(!N||N.R.n<7)return null;
+  var sold=0, usual=0; R.forEach(function(r){ sold+=_advSold(r,type); usual+=_advShiftL(N.R,r); });
+  var fall=usual>0?1-sold/usual:0;
+  return fall>=Math.max(0.15,2*N.day/Math.sqrt(3))?{sold:sold,usual:usual,fall:fall}:null;
+}
+function _salesAlerts(){
+  if(!_alertCan())return [];
+  var now=Date.now(), out=[], at=function(d){ return _dm(_slotDateObj(d)); };
+  var R=records.filter(function(r){ return mfSlotEnd(r).getTime()>now-48*3600*1000; }).sort(function(a,b){ return mfSlotEnd(b)-mfSlotEnd(a); });
+  if(R.length)MF_ADV_FUELS.forEach(function(x){            // one line per fuel, however many shifts were low
+    var t=x[0], nm=x[1], low=R.map(function(r){ return {r:r,s:_salesLow(r,t)}; }).filter(function(o){ return o.s; });
+    if(low.length){
+      var a=low[0], sold=0, usual=0; low.forEach(function(o){ sold+=o.s.sold; usual+=o.s.usual; });
+      var fall=1-sold/usual, days=low.map(function(o){ return o.r.date; }).sort(), sh=a.r.shift==='night'?'Night':'Morning';
+      out.push({type:fall>=0.5?'danger':'warn',icon:'📉',rec:a.r.id,page:'history',action:'CHECK',
+        title:nm+(sold<1?' not sold at all':' '+Math.round(fall*100)+'% below normal'),
+        desc:(low.length>1?low.length+' shifts, '+(days[0]===days[days.length-1]?'':at(days[0])+' to ')+at(days[days.length-1])
+                          :(a.s.day?'Full day of ':sh+' shift of ')+at(a.r.date))+': '+_advL(sold)+', normally about '+_advL(usual)+
+          (low.length===1&&!a.s.day&&_salesNorm(a.r.date,t).R.n>=14?' on a '+_slotDateObj(a.r.date).toLocaleDateString('en-IN',{weekday:'long'}):'')+'. Check the meter readings first.'});
+      return;
+    }
+    var last=R[0].shift==='night'?R[0].date:_slotShiftDays(R[0].date,-1), s=_salesSlide(t,last); if(!s)return;
+    out.push({type:'warn',icon:'📉',page:'report',action:'REPORT',title:nm+' slow for three days, '+Math.round(s.fall*100)+'% below normal',
+      desc:at(_slotShiftDays(last,-2))+' to '+at(last)+': '+_advL(s.sold)+', normally about '+_advL(s.usual)+'.'});
+  });
+  return out;
 }
 
 function computeAlerts(){
@@ -5291,6 +5390,7 @@ function computeAlerts(){
   try{ if(typeof _creditLimitAlerts==='function')Array.prototype.push.apply(alerts,_creditLimitAlerts()); }catch(e){}   // MF_FIVE_V1
   try{ if(typeof _receiptAlerts==='function')Array.prototype.push.apply(alerts,_receiptAlerts()); }catch(e){}
   try{ if(typeof _supplierDueAlerts==='function')Array.prototype.push.apply(alerts,_supplierDueAlerts()); }catch(e){}   // MF_OIL_V1
+  try{ alerts.push(..._salesAlerts()); }catch(e){ console.warn('sales alert:',e); }   // MF_SALESDROP_V1
   const today=_todayISO();
 
   // Shifts that have ENDED (plus 1 h grace) but were never saved. The old check
@@ -5326,10 +5426,12 @@ function computeAlerts(){
     const due=(e.amount||0)-(e.paidBack||0);
     if(due>0){byCust[e.customer]=(byCust[e.customer]||0)+due;}
   });
-  const bigDebtors = Object.entries(byCust).filter(([n,d])=>d>=25000).sort((a,b)=>b[1]-a[1]).slice(0,3);
-  bigDebtors.forEach(([name,due])=>{
-    alerts.push({type:'warn',icon:'📒',title:`${name} owes ${fmt(due)}`,desc:'Consider following up on payment',action:'LEDGER',page:'ledger'});
-  });
+  const big = Object.entries(byCust).filter(([n,d])=>d>=25000).sort((a,b)=>b[1]-a[1]);
+  if(big.length===1)
+    alerts.push({type:'warn',icon:'📒',title:`${big[0][0]} owes ${fmt(big[0][1])}`,desc:'Consider following up on payment',action:'LEDGER',page:'ledger'});
+  else if(big.length)   // MF_DASH_SHORT_V1: one line, not one each
+    alerts.push({type:'warn',icon:'📒',title:`${big.length} customers owe over ₹25,000 each`,
+      desc:big.slice(0,3).map(([n,d])=>n+' '+_rsShort(d)).join(', ')+(big.length>3?' and '+(big.length-3)+' more':''),action:'LEDGER',page:'ledger'});
 
   // Pack oil at or below its minimum (MF_PACK_STOCK_V1)
   if(typeof _packBalances==='function'){
@@ -5432,6 +5534,7 @@ function _shortDetailHtml(r){
     l.map(function(x){ return '<div class="pn-r1" style="margin-top:8px"><div>'+_esc(x.name)+'<div class="pn-t">'+x.n+' bills in 60 days'+(x.near?' · close to the missing amount':'')+'</div></div><b>usually '+fmt(x.usual)+'</b></div>'; }).join('')+'</div>';
 }
 
+var _dashAll=false;
 function renderDashAlerts(){
   const alerts=computeAlerts();
   // MF_DASH_V5: red first, then amber, then info — order within a level kept.
@@ -5443,7 +5546,8 @@ function renderDashAlerts(){
   if(!alerts.length){
     el.innerHTML = `<div class="alert-item ok"><div class="alert-icon">✓</div><div class="alert-body"><div class="alert-title">All clear</div><div class="alert-desc">No warnings or pending actions</div></div></div>`;
   } else {
-    el.innerHTML = alerts.map(a=>`
+    const show=_dashAll?alerts:alerts.slice(0,3);   // MF_DASH_SHORT_V1
+    el.innerHTML = show.map(a=>`
       <div class="alert-item ${a.type}">
         <div class="alert-icon">${a.icon}</div>
         <div class="alert-body">
@@ -5452,7 +5556,7 @@ function renderDashAlerts(){
         </div>
         ${a.page?`<div class="alert-action" onclick="_alertGo('${a.page}','${a.rec||''}')">${a.action} →</div>`:''}
       </div>
-    `).join('');
+    `).join('')+(alerts.length>3?`<button class="dash-more" onclick="_dashAll=!_dashAll;renderDashAlerts()">${_dashAll?'SHOW LESS':'SHOW '+(alerts.length-3)+' MORE'}</button>`:'');
   }
   renderGlobalAlertBell(alerts);
 }
@@ -5502,7 +5606,7 @@ document.addEventListener('click',function(e){
 
 function renderDashChart(){
   const canvas = document.getElementById('dashRevenueChart');
-  if(!canvas) return;
+  if(!canvas||!document.getElementById('dashFoldTrend').open) return;   // drawn when it is opened
   // Chart.js is a CDN script. On a cold offline start it is simply not there,
   // and an uncaught throw here used to take the whole dashboard render with it
   // — KPIs and alerts included.
@@ -5592,6 +5696,7 @@ function renderDashFuel(){
     ['TODAY','YESTERDAY','THIS MONTH'].map(h=>'<th style="text-align:right">'+h+'</th>').join('')+
     '</tr></thead><tbody>'+row('Petrol','msd')+row('Diesel','hsd')+'</tbody></table>';
 
+  _dashNow('dashFoldFuel','Petrol '+L(M.msd)+'<br>Diesel '+L(M.hsd));
   const rates = JSON.parse(localStorage.getItem('fuelRates')||'{}');
   document.getElementById('dashRateMsd').textContent = '₹'+(rates.msd||'—')+'/L';
   document.getElementById('dashRateHsd').textContent = '₹'+(rates.hsd||'—')+'/L';
@@ -5599,6 +5704,7 @@ function renderDashFuel(){
 
 function renderDashRecent(){
   const el=document.getElementById('dashRecent');
+  _dashNow('dashFoldRecent',records.length?records.length+' saved':'');
   if(!records.length){
     el.innerHTML=`<div class="empty-state"><div class="big">📋</div>No shifts recorded yet<br><span style="color:var(--petrol);cursor:pointer" onclick="showPage('entry')">Enter your first shift →</span></div>`;
     return;
@@ -5676,6 +5782,7 @@ function renderDashOverdue(){
 
   const overdue=Object.values(byCust).sort((a,b)=>b.oldestAge-a.oldestAge);
 
+  _dashNow('dashFoldDues',overdue.length?'<span style="color:var(--red)">'+overdue.length+' overdue</span>':'None');
   if(!overdue.length){
     el.innerHTML=_ageHead+`<div class="empty-state"><div class="big">✓</div>No customers overdue<br><span style="color:var(--muted)">All credit within each customer's allowed days (14 if not set)</span></div>`;
     return;
@@ -12221,9 +12328,9 @@ function _advMonthRate(type){
 
 // ── usual sales ──
 function _advSold(r,type){ return type==='MSD'?(r.msdT||0)-(r.testMSDL||0):(r.hsdT||0)-(r.testHSDL||0); }
-function _advRate(type){
+function _advRate(type,before){   // `before`: only what was known by then
   var by={};
-  records.forEach(function(r){ if(!r.date)return; var d=by[r.date]=by[r.date]||{}, k=r.shift==='night'?'night':'morning'; d[k]=(d[k]||0)+_advSold(r,type); });
+  records.forEach(function(r){ if(!r.date||(before&&r.date>=before))return; var d=by[r.date]=by[r.date]||{}, k=r.shift==='night'?'night':'morning'; d[k]=(d[k]||0)+_advSold(r,type); });
   // Complete days only. A day with one shift saved would read as a slow day.
   var days=Object.keys(by).sort().filter(function(d){ return by[d].morning!=null&&by[d].night!=null; }).slice(-42)
     .map(function(d){ return {L:by[d].morning+by[d].night, m:by[d].morning, dow:_slotDateObj(d).getDay()}; });
@@ -12241,7 +12348,7 @@ function _advRate(type){
   var sd=n>3?Math.sqrt(days.reduce(function(s,d){ return s+Math.pow(d.L/fac[d.dow]-L,2); },0)/(n-1)):0;
   var mean=function(a){ return a.reduce(function(s,d){ return s+d.L; },0)/a.length; };
   var trend=n>=14?mean(days.slice(-7))/(mean(days.slice(-14,-7))||1)-1:0;
-  return {L:L, fac:fac, n:n, share:sum>0?days.reduce(function(s,d){ return s+d.m; },0)/sum:0.5,
+  return {L:L, fac:fac, n:n, days:days, avg:avg, share:sum>0?days.reduce(function(s,d){ return s+d.m; },0)/sum:0.5,
     spread:L>0&&n>3?Math.min(0.5,sd/L):0.2, trend:trend, perDay:L*fac.reduce(function(a,b){ return a+b; },0)/7};
 }
 function _advShiftL(R,s){ return R.L*R.fac[_slotDateObj(s.date).getDay()]*(s.shift==='night'?1-R.share:R.share); }
@@ -12429,6 +12536,7 @@ function renderDashLoad(){
   var w=document.getElementById('dashLoadCard'); if(!w)return;
   var ok=_alertCan(); w.style.display=ok?'':'none'; if(!ok)return;
   var A=loadAdvice();
+  _dashNow('dashLoadCard',A.state==='setup'?'Enter tank litres':A.state==='now'?'<span style="color:var(--red)">'+_esc(A.head)+'</span>':_advName(A.pick)+' next, by '+_advDay(A.fuels.filter(function(f){return f.type===A.pick;})[0].bookBy));
   document.getElementById('dashLoad').innerHTML=_advHeadHtml(A)+(A.state==='setup'?'':'<div class="mini-grid" style="margin-top:12px">'+A.fuels.map(function(f){
     return '<div class="mini-card"><div class="mini-lbl">'+_advName(f.type)+' left, about</div><div class="mini-val" style="color:var(--'+(f.type==='MSD'?'petrol':'diesel')+')">'+_advL(f.level)+'</div></div>'; }).join('')+'</div>');
 }

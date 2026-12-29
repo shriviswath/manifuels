@@ -17,6 +17,26 @@ No database change.
 - **The last two readings are checked against the entries between them**, once every
   shift between is saved. With month till date it can tell a wrong shift entry from a
   difference in the tank.
+### Sales drop warning (`MF_SALESDROP_V1`)
+No database change.
+
+- **Owners and managers are told when petrol or diesel sells well below normal**, on
+  the dashboard and under the bell, for 48 hours after the shift. One line per fuel.
+- **Normal is the Load Advisor's usual sales** for that weekday and shift, learned
+  only from full days before it. The limit is 25% below, or twice the station's own
+  ups and downs if that is more. Replayed on 40 past days: 5 shift warnings, 2 slides.
+- **A slower slide** is caught over the last three full days, from the 8th day on.
+- Until four full days are saved it judges only a whole day, against the usual litres
+  typed in Load Advisor. With nothing typed it stays silent.
+
+### Shorter dashboard (`MF_DASH_SHORT_V1`)
+No database change; every figure comes from the same functions as before.
+
+- **The first screen** shows the latest saved day (petrol, diesel, profit, cash),
+  payment dues (customers owe you, you owe suppliers) and the three most urgent alerts, with a button for the rest.
+- **The other sections fold** under a line that says what is inside. They start closed
+  on a phone and open on a computer; each device remembers what was opened or closed.
+- Several customers owing over ₹25,000 are one alert, not one each.
 
 ### Load booking advisor (`MF_LOADADV_V1`)
 Works without a database change. `db/027_load_booking_push.sql`, run once, adds the
