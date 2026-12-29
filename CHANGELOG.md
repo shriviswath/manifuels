@@ -17,6 +17,7 @@ No database change.
 - **The last two readings are checked against the entries between them**, once every
   shift between is saved. With month till date it can tell a wrong shift entry from a
   difference in the tank.
+
 ### Sales drop warning (`MF_SALESDROP_V1`)
 No database change.
 
