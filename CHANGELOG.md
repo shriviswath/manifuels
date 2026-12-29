@@ -13,7 +13,7 @@ No database change.
 - **A cleared attendance mark came back.** With two phones open they deleted and
   re-sent it to each other without stopping, and the shift could not be marked again
   from another phone.
-- **Attendance before 28 Dec 2026** looked saved but the server skips it. The app now
+- **Attendance before 1 Dec 2026** looked saved but the server skips it. The app now
   says so instead of keeping it on one phone. The missing-marks list starts there too.
 - **Restoring a backup** lost the payment history, opening stock, its cost and the
   settings, and said it replaced everything when it did not. It now adds what is
