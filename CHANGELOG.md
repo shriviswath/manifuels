@@ -7,6 +7,14 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Shorter shift form (`MF_SHIFT_SHORT_V1`)
+No database change; totals, drafts and the saved shift are the same as before.
+
+- **The five oils sold in the most shifts come first** (last 60 shifts). The rest fold
+  under "Sold another oil? Show 17 more". Until sales are saved it follows the stock list.
+- An oil with a figure typed in is never folded away, also in a restored or edited shift.
+- A sync no longer redraws the oil list while a figure is being typed in it.
+
 ### Load Advisor: tank status readings
 No database change.
 

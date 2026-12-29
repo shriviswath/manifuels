@@ -1637,7 +1637,9 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
         <table class="stock-tbl" style="width:100%">
           <thead><tr><th>ITEM</th><th>STOCK</th><th>SOLD</th><th>RATE</th><th>AMOUNT</th></tr></thead>
           <tbody id="ss_body"></tbody>
+          <tbody id="ss_more" hidden></tbody>
         </table>
+        <button type="button" class="dash-more" id="ss_toggle" aria-controls="ss_more" onclick="_ssToggle()" hidden></button>
         <div class="total-row" style="margin-top:8px">
           <span class="total-lbl">STOCK REVENUE</span>
           <span class="total-val" style="color:var(--purple)" id="stock_rev">₹0</span>
@@ -2968,6 +2970,7 @@ let shift='morning';
 let stock=JSON.parse(localStorage.getItem('fuelStock')||JSON.stringify(DEFAULT_STOCK));
 let records=JSON.parse(localStorage.getItem('fuelRecords')||'[]');
 let shiftSales={};
+let SS_SHOWN=5, _ssOpen=false, _ssSold=null;   // MF_SHIFT_SHORT_V1: here because the form is drawn while the page is still loading
 let creditCount=0;
 let credbackCount=0;
 let plCI=null,collCI=null;
@@ -6458,9 +6461,37 @@ function _suggestLooseOpen(litres){
 
 function saveLooseOilCfg(){ calc(); }
 
+// MF_SHIFT_SHORT_V1: the oils sold in the most shifts come first and the rest
+// fold away. Every row stays in the page, so totals, drafts and saving read them
+// all, and an oil with a figure typed in is never folded. The order holds still
+// once a figure is typed, so a sync cannot move the rows under a finger.
+function _ssSplit(){
+  const typed=x=>+shiftSales[x.id]>0;
+  if(!_ssSold||!stock.some(typed)){
+    _ssSold={};
+    records.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,60).forEach(function(r){
+      (r.stockSold||[]).forEach(function(s){ if(+s.qty>0)_ssSold[s.id]=(_ssSold[s.id]||0)+1; });
+    });
+  }
+  const n=_ssSold, list=stock.slice().sort((a,b)=>(n[b.id]||0)-(n[a.id]||0));   // a tie keeps the stock list's order
+  if(list.length<=SS_SHOWN+2)return {top:list,rest:[]};
+  const top=[],rest=[];
+  list.forEach(function(x,i){ (i<SS_SHOWN||(!_ssOpen&&typed(x))?top:rest).push(x); });
+  return {top:top,rest:rest};
+}
+function _ssToggle(){
+  _ssOpen=!_ssOpen; renderStockSales();
+  if(!_ssOpen)document.getElementById('ss_toggle').scrollIntoView({block:'nearest'});
+}
+
 function renderStockSales(){
-  const tb=document.getElementById('ss_body');tb.innerHTML='';
-  stock.forEach(function(item){
+  const tb=document.getElementById('ss_body'),more=document.getElementById('ss_more'),btn=document.getElementById('ss_toggle');
+  tb.innerHTML='';more.innerHTML='';
+  const parts=_ssSplit();
+  more.hidden=!_ssOpen; btn.hidden=!parts.rest.length;
+  btn.setAttribute('aria-expanded',_ssOpen);
+  btn.textContent=_ssOpen?'Show fewer oils':'Sold another oil? Show '+parts.rest.length+' more';
+  parts.top.concat(parts.rest).forEach(function(item,i){
     const _rt=(_editSsRate||{})[item.id]||item.rate;   // MF_BUGFIX_V1: an edit keeps the price it was sold at
     const sc=item.qty<=0?'szero':item.qty<=3?'slow':'sok';
     const nm=item.name.toLowerCase();
@@ -6479,7 +6510,7 @@ function renderStockSales(){
       +' oninput="calc()" '+autoTitle+' style="width:62px;padding:3px 6px'+(is40ml||is2T||is20ml?';opacity:.55':'')+'"></td>'
       +'<td>\u20b9'+_rt+'</td>'
       +'<td style="color:var(--purple);font-weight:600" id="ss_amt_'+item.id+'">\u20b90</td>';
-    tb.appendChild(tr);
+    (i<parts.top.length?tb:more).appendChild(tr);
   });
   calc();
 }
@@ -7195,7 +7226,7 @@ function _doSaveShift(){
   // MF_PRICE_6AM_V1: a 6 AM revision becomes the pump rate everywhere
   const _pcMsg=(function(){ try{ return _pcCommit(rec,_prevRec)||''; }catch(e){ console.warn('price change commit:',e); return ''; } })();
   const _att=(typeof _saCommit==='function')?_saCommit(rec.date,rec.shift):null;
-  shiftSales={};_editSsRate={};renderStockSales();renderMasterStock();
+  shiftSales={};_editSsRate={};_ssOpen=false;renderStockSales();renderMasterStock();
   const _wasEdit=!!_editingShiftId;   // MF_BUGFIX_V1
   // MF_SHIFT_ENTRY_V1: saved — its draft and the edit mode end here
   clearTimeout(_draftTimer); _dropDraft(rec.id); _editingShiftId=null;
@@ -18166,7 +18197,7 @@ function _uiEditing(){
   // meter box on the shift entry page is never rebuilt, so blocking on it
   // would freeze the whole app's refresh for as long as the cursor sat there.
   const inRebuilt = a.closest && a.closest(
-    '#stock_sales,#master_stock,#page-ledger,#page-history,#page-oilreg,#page-fuelload,#page-notes,#page-drawings,#page-staff');
+    '#ss_body,#ss_more,#master_stock,#page-ledger,#page-history,#page-oilreg,#page-fuelload,#page-notes,#page-drawings,#page-staff');
   if(!inRebuilt)return false;
   // And only if they are actually typing. A page that focuses its first input
   // on open would otherwise defer every redraw indefinitely. Twenty seconds is
