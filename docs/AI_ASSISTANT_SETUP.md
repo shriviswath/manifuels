@@ -77,6 +77,7 @@ Open the app as an owner → **✦ ASK** (top of the screen, or in the menu) →
 | Who owes, who is overdue, one customer's account, credit given in a month split by petrol and diesel | the Credit Ledger |
 | What we owe suppliers | Fuel Loads and the Oil Register |
 | Oil and pack stock, anything needing attention | Oil Stock and the alert bell |
+| Which load to book next, how much petrol or diesel is left (an estimate) | the Load Advisor |
 | Staff pay for a month, expenses, tanker loads | Staff Register, shifts, Fuel Loads |
 | Audit checks — where money can leak | the CA workings' checks (owners only) |
 | "Statement PDF for …", "business statement for September" | the app's own statement, invoice and report. For a period it shows two cards: the **business report** (profit and loss, petrol vs diesel, oil sales and oil stock, expenses) and the **business statement** (every transaction, customer credit, fuel stock, purchases) |

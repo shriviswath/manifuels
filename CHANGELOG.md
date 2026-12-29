@@ -7,6 +7,21 @@ of the transaction layer. Requires `db/013_soft_deletes.sql` and
 `db/014_payments_and_locking.sql`; the client falls back safely if either is
 not applied.
 
+### Load booking advisor (`MF_LOADADV_V1`)
+Works without a database change. `db/027_load_booking_push.sql`, run once, adds the
+notification for a closed phone.
+
+- **Load Advisor page, dashboard card and bell alert** for owners and managers: which
+  fuel to book, what size fits, and by when, 2 days before a tank goes below 2,500 L.
+- **Litres are worked out on paper**: starting litres + loads − sales + testing. Shifts
+  not saved yet are estimated and named. Entering the real litres again corrects the
+  drift and shows the gap. None of it touches the fuel costing or the profit.
+- **Usual sales** come from the last 42 full days: recent days count more, and each
+  weekday has its own level once there are 14 days.
+- **"I have booked it"** counts the load in, stops the alert, and warns if it will come
+  too late or is overdue. It clears when the load is entered in Fuel Loads.
+- Book stock is shown as an estimate again; dips and the Dip page stay removed.
+
 ### Fresh start (`MF_RESET_AT`)
 The owner wiped the station's records on the server and a phone still holding the
 old ones uploaded them again. Each phone now drops records from before the cut-off
