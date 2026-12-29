@@ -22,8 +22,8 @@ No database change.
 ### Shorter dashboard (`MF_DASH_SHORT_V1`)
 No database change; every figure comes from the same functions as before.
 
-- **The first screen** shows the latest saved day (petrol, diesel, profit, cash) and
-  the three most urgent alerts, with a button for the rest.
+- **The first screen** shows the latest saved day (petrol, diesel, profit, cash),
+  payment dues (customers owe you, you owe suppliers) and the three most urgent alerts, with a button for the rest.
 - **The other sections fold** under a line that says what is inside. They start closed
   on a phone and open on a computer; each device remembers what was opened or closed.
 - Several customers owing over ₹25,000 are one alert, not one each.

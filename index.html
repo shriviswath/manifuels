@@ -1113,6 +1113,10 @@ initAuth();
 .dash-day{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;margin:0 2px 8px;font-size:12px;color:var(--muted)}
 .dash-day b{color:var(--text);font-size:14px}
 #dashAlerts{max-height:none}
+.dash-dues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--s2);border-radius:14px;margin-bottom:12px}
+.dash-dues button{min-width:0;padding:10px 14px;background:none;border:0;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.dash-dues button+button{border-left:1px solid var(--border2)}
+.dash-dues span{display:block}.dash-dues b{font-size:17px}.dash-dues .mini-lbl{letter-spacing:.3px;margin-bottom:2px}
 .dash-more{width:100%;margin-top:2px;padding:10px;background:transparent;border:1px solid var(--border2);border-radius:10px;color:var(--text);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .dash-folds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;margin-bottom:14px}
 #dashFoldTrend,#dashFoldPulse{grid-column:1/-1}
@@ -1341,6 +1345,7 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
     <!-- FIRST SCREEN: the latest day and what needs action. Everything else folds. MF_DASH_SHORT_V1 -->
     <div class="dash-day" id="dashDay"></div>
     <div class="kpi-grid" id="kpiGrid"><!-- filled by JS --></div>
+    <div class="dash-dues" id="dashDues"></div>
 
     <div class="dash-card" style="margin-bottom:12px">
       <div class="dash-card-head">
@@ -1383,10 +1388,8 @@ input.input-error{border-color:var(--red)!important;background:rgba(255,77,106,.
         </div>
       </details>
       <details class="dash-card dash-fold" id="dashFoldDues">
-        <summary onclick="_dashFoldTap(this)"><span class="dash-card-title"><span class="dot dr"></span>CREDIT AND DUES</span><span class="dash-fold-now" id="dashFoldDues_now"></span></summary>
+        <summary onclick="_dashFoldTap(this)"><span class="dash-card-title"><span class="dot dr"></span>OVERDUE CUSTOMERS</span><span class="dash-fold-now" id="dashFoldDues_now"></span></summary>
         <div class="dash-fold-body">
-          <div id="dashDues"></div>
-          <div class="mini-lbl" style="margin:12px 0 8px">Overdue customers</div>
           <div class="overdue-list" id="dashOverdue"></div>
           <div class="dash-card-link dash-fold-go" onclick="showPage('ledger')">CREDIT LEDGER →</div>
         </div>
@@ -5298,10 +5301,10 @@ function renderDashKPIs(){
   let owed=0, owing=0;
   [...new Set(ledger.map(e=>e.customer))].forEach(function(n){ const p=_custPosition(n); if(p.net>0.5){ owed+=p.net; owing++; } });
   const sd=_supplierDues();   // tankers AND oil invoices
-  _dashNow('dashFoldDues','Owed to you '+_rsShort(owed)+'<br>You owe '+_rsShort(sd.total));
-  document.getElementById('dashDues').innerHTML='<div class="mini-grid">'+
-    `<div class="mini-card"><div class="mini-lbl">Customers owe you</div><div class="mini-val">${fmt(owed)}</div><div class="kpi-sub">${owing} customer${owing===1?'':'s'}</div></div>`+
-    `<div class="mini-card"><div class="mini-lbl">You owe suppliers</div><div class="mini-val">${fmt(sd.total)}</div><div class="kpi-sub">Tankers ${fmt(sd.fuel)} · oil ${fmt(sd.oil)}</div></div></div>`;
+  const due=(page,lbl,val,sub)=>`<button type="button" onclick="showPage('${page}')"><span class="mini-lbl">${lbl}</span><b>${fmt(val)}</b><span class="kpi-sub">${sub}</span></button>`;
+  document.getElementById('dashDues').innerHTML=
+    due('ledger','Customers owe you',owed,owing?owing+' customer'+(owing===1?'':'s'):'All cleared')+
+    due('fuelload','You owe suppliers',sd.total,sd.total>0?'Tankers '+_rsShort(sd.fuel)+' · oil '+_rsShort(sd.oil):'No pending dues');
 }
 
 // ── MF_SALESDROP_V1 — a fall in sales is said out loud ───────────────────
@@ -5776,6 +5779,7 @@ function renderDashOverdue(){
 
   const overdue=Object.values(byCust).sort((a,b)=>b.oldestAge-a.oldestAge);
 
+  _dashNow('dashFoldDues',overdue.length?'<span style="color:var(--red)">'+overdue.length+' overdue</span>':'None');
   if(!overdue.length){
     el.innerHTML=_ageHead+`<div class="empty-state"><div class="big">✓</div>No customers overdue<br><span style="color:var(--muted)">All credit within each customer's allowed days (14 if not set)</span></div>`;
     return;
